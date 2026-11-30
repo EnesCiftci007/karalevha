@@ -8,16 +8,16 @@ namespace Karalevha.API.Services
     /// <summary>
     /// Bildirim ekler. Kayıt çağıranın SaveChanges'i ile birlikte yazılır, böylece
     /// asıl işlem başarısız olursa yarım bildirim kalmaz. Kayıt başarılı olunca bildirim
-    /// alıcının açık sekmelerine SignalR ile (/notificationhub) anında gönderilir.
+    /// alıcının açık sekmelerine SignalR ile (/notificationhub, bütün API örneklerinde) anında gönderilir.
     /// </summary>
     public class NotificationService
     {
         private readonly AppDbContext _context;
-        private readonly IHubContext<NotificationHub> _hub;
+        private readonly HubRelay _hub;
         private readonly ILogger<NotificationService> _logger;
         private readonly List<Notification> _pending = new();
 
-        public NotificationService(AppDbContext context, IHubContext<NotificationHub> hub, ILogger<NotificationService> logger)
+        public NotificationService(AppDbContext context, HubRelay hub, ILogger<NotificationService> logger)
         {
             _context = context;
             _hub = hub;
@@ -67,7 +67,7 @@ namespace Karalevha.API.Services
                     n.CreatedAt,
                     Actor = n.ActorId is int a && actors.TryGetValue(a, out var name) ? name : null,
                 };
-                _ = _hub.Clients.User(n.UserId.ToString()).SendAsync("Bildirim", dto)
+                _ = _hub.ToUserAsync(n.UserId, "Bildirim", dto) // her API örneğindeki sekmelere
                     .ContinueWith(t => _logger.LogWarning(t.Exception, "Bildirim canlı gönderilemedi"), TaskContinuationOptions.OnlyOnFaulted);
             }
         }

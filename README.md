@@ -235,9 +235,14 @@ tarayıcıda çalışması için site ve API tarayıcıya **aynı adres** gibi g
   `Roles__CacheSeconds` (varsayılan 60) saniye bellekte tutar; rol değişince PostgreSQL `NOTIFY` ile bütün
   örnekler anında haberdar olur. Ek servis (Redis vb.) gerekmez. Bağlantı havuzu (PgBouncer) kullanılıyorsa
   `LISTEN` için **session** modu gerekir; transaction modunda haberler gelmez ve roller en geç 60 sn'de güncellenir.
-- **Canlı sohbet** (SignalR) ve gizli kanal erişim kontrolü her örneğin kendi bağlantılarını bilir. Birden fazla
-  örnekte bir SignalR backplane'i (ör. Azure SignalR ya da Redis) ve yapışkan oturum gerekir; şu an tek örnek
-  önerilir.
+- **Oturumlar:** şifre değişince ya da "bütün cihazlardan çık" denince oturum sürümü artar; eski oturumlar
+  aynı `NOTIFY` haberiyle her örnekte geçersiz olur ve canlı bağlantıları kesilir.
+- **Canlı olaylar** (sohbet mesajı, mesaj silme, bildirim, gizli kanal erişim kontrolü, bağlantı kesme) de
+  `NOTIFY` ile (`karalevha_hub` kanalı) bütün örneklere gider; her örnek kendi bağlantılarına iletir (`HubRelay`).
+  Ayrı bir SignalR backplane'i (Redis vb.) gerekmez. Büyük olaylar 8000 baytlık `NOTIFY` sınırı için parçalanır.
+- **Yapışkan oturum (sticky session) yine gerekir:** SignalR bağlantısının kendisi açıldığı örnekte yaşar.
+  WebSocket yoksa (Vercel yönlendirmesinde long polling / SSE) aynı bağlantının istekleri hep aynı örneğe
+  gitmelidir; yük dengeleyicide yapışkan oturumu açın. Tek örnekte bu ayar gerekmez.
 - Hesap başına giriş sınırı ve istek sınırları da örnek başınadır.
 
 ### Canlı ortam kontrol listesi

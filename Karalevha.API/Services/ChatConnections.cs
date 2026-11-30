@@ -11,8 +11,9 @@ namespace Karalevha.API.Services
     /// katılınca kendiliğinden kontrol edilmediği için, erişim değişince bağlantıları buradan bulup yeniden
     /// kontrol ederiz (<see cref="ChannelAccessGuard"/>).
     ///
-    /// Not: kayıt süreç içidir. Birden fazla API örneği çalışırsa her örnek yalnızca kendi bağlantılarını
-    /// bilir; o durumda canlı sohbet zaten ortak bir SignalR arka planı (backplane) ve yapışkan oturum ister.
+    /// Kayıt süreç içidir: her API örneği yalnızca kendi bağlantılarını bilir. Kontrol ve bağlantı kesme
+    /// isteği <see cref="HubRelay"/> ile bütün örneklere gider; her örnek kendi bağlantılarına uygular.
+    /// Bildirim bağlantıları (NotificationHub) da burada durur (kanalsız), oturum kapanınca kesilsinler.
     /// </summary>
     public class ChatConnections
     {
@@ -44,7 +45,7 @@ namespace Karalevha.API.Services
         public List<(string ConnectionId, int? UserId)> Listening(int channelId) =>
             _byConnection.Where(kv => kv.Value.Channels.ContainsKey(channelId)).Select(kv => (kv.Key, kv.Value.UserId)).ToList();
 
-        /// <summary>Kişinin bütün bağlantılarını keser (hesap silindi)</summary>
+        /// <summary>Kişinin bu örnekteki bütün bağlantılarını keser (hesap silindi, oturumlar kapatıldı)</summary>
         public int Abort(int userId)
         {
             var mine = _byConnection.Where(kv => kv.Value.UserId == userId).ToList();
@@ -70,18 +71,25 @@ namespace Karalevha.API.Services
         private readonly ObaAccess _access;
         private readonly ChatConnections _connections;
         private readonly IHubContext<ChatHub> _hub;
+        private readonly HubRelay _relay;
         private readonly ILogger<ChannelAccessGuard> _log;
 
-        public ChannelAccessGuard(AppDbContext db, ObaAccess access, ChatConnections connections, IHubContext<ChatHub> hub, ILogger<ChannelAccessGuard> log)
+        public ChannelAccessGuard(AppDbContext db, ObaAccess access, ChatConnections connections, IHubContext<ChatHub> hub,
+            HubRelay relay, ILogger<ChannelAccessGuard> log)
         {
             _db = db;
             _access = access;
             _connections = connections;
             _hub = hub;
+            _relay = relay;
             _log = log;
         }
 
-        public async Task RecheckChannelsAsync(IEnumerable<int> channelIds)
+        /// <summary>Değişiklik kaydedildikten sonra: bütün API örneklerinde bu kanalların dinleyicileri kontrol edilir</summary>
+        public Task RecheckChannelsAsync(IEnumerable<int> channelIds) => _relay.RecheckChannelsAsync(channelIds);
+
+        /// <summary>Bu örneğe bağlı dinleyiciler (HubRelay her örnekte çağırır)</summary>
+        public async Task RecheckLocalAsync(IEnumerable<int> channelIds)
         {
             foreach (var channelId in channelIds.Distinct())
             {
