@@ -261,6 +261,35 @@ tarayıcıda çalışması için site ve API tarayıcıya **aynı adres** gibi g
   gitmelidir; yük dengeleyicide yapışkan oturumu açın. Tek örnekte bu ayar gerekmez.
 - Hesap başına giriş sınırı ve istek sınırları da örnek başınadır.
 
+### Yedekleme
+
+Canlı veritabanının yedeği iki yoldan alınır:
+
+1. **Barındırma sağlayıcısının otomatik yedeği:** Render'ın ücretli PostgreSQL planları ve Neon günlük yedek
+   tutar; ücretsiz planlarda yoktur. Kullanılan planda açık olduğunu panelden kontrol edin.
+2. **Elle ya da zamanlanmış yedek:** `scripts\yedekle.ps1` bağlantıyı okur, `pg_dump` ile sıkıştırılmış bir
+   yedek alır, dosyanın okunabildiğini kontrol eder ve en yeni 14 yedeği tutar. Veritabanında hiçbir şeyi
+   değiştirmez. Şifre komut satırına yazılmaz.
+
+```powershell
+$env:KARALEVHA_YEDEK_DB = '<sağlayıcının External Database URL değeri>'
+.\scripts\yedekle.ps1                      # %LOCALAPPDATA%\Karalevha\yedekler
+.\scripts\yedekle.ps1 -Klasor D:\yedek -Sakla 30
+```
+
+Windows Görev Zamanlayıcı ile her gece çalıştırılabilir. Yedek dosyası kişisel veri içerir; şifreli bir
+diskte tutun ve paylaşmayın. Yüklenen dosyalar (R2) bu yedeğe dahil değildir.
+
+Bir yedeğin sağlam olup olmadığını ya da içinde ne olduğunu görmek için onu **yerelde yeni bir veritabanına**
+açın. Betik var olan hiçbir veritabanının üzerine yazmaz:
+
+```powershell
+.\scripts\yedekten-don.ps1 -Dosya "$env:LOCALAPPDATA\Karalevha\yedekler\<dosya>.dump"
+```
+
+Canlı veritabanını yedekten geri döndürmek bilerek ve elle yapılır: tercihen sağlayıcının panelinden, ya da
+boş bir veritabanına `pg_restore --no-owner --no-privileges` ile yükleyip API'nin bağlantısını ona çevirerek.
+
 ### Canlı ortam kontrol listesi
 
 - **Sağlık uçları:** `/health` süreç ayakta mı (platformun canlılık kontrolüne bunu verin), `/health/hazir`
