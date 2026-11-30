@@ -208,12 +208,12 @@ namespace Karalevha.API.Controllers
         /// Oturum sürümünü artırır: kişinin bütün eski oturumları (her API örneğinde) geçersiz olur ve canlı
         /// bağlantıları kesilir. Çağıran kaydetmeden önce kendi değişikliklerini user'a yazmış olur.
         /// </summary>
-        private async Task EndOtherSessionsAsync(User user, ChatConnections connections)
+        private async Task EndOtherSessionsAsync(User user, HubRelay relay)
         {
             user.SessionVersion++;
             await _context.SaveChangesAsync();
             await _current.RoleChangedAsync(_context, user.Id); // her örnek bu kişinin önbelleğini unutur
-            connections.Abort(user.Id);
+            await relay.AbortUserAsync(user.Id);               // her örnekteki canlı bağlantıları kesilir
         }
 
         // POST: api/auth/sifre-degistir
@@ -223,7 +223,7 @@ namespace Karalevha.API.Controllers
         [Karalevha.API.Filters.AllowWhileBanned]
         [EnableRateLimiting("AuthLimiter")]
         public async Task<IActionResult> ChangePassword(ChangePasswordDto dto, [FromServices] LoginThrottle throttle,
-            [FromServices] ChatConnections connections)
+            [FromServices] HubRelay relay)
         {
             var id = CurrentUser.IdOf(User);
             var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == id);
@@ -246,7 +246,7 @@ namespace Karalevha.API.Controllers
             user.PasswordHash = BCrypt.Net.BCrypt.EnhancedHashPassword(dto.NewPassword);
             user.PasswordResetToken = null;
             user.PasswordResetTokenExpiresAt = null;
-            await EndOtherSessionsAsync(user, connections);
+            await EndOtherSessionsAsync(user, relay);
             AuthCookie.Set(HttpContext, GenerateJwtToken(user)); // bu cihaz yeni sürümle açık kalır
             return Ok(new { message = "Şifren değişti. Diğer cihazlardaki oturumların kapatıldı." });
         }
@@ -255,12 +255,12 @@ namespace Karalevha.API.Controllers
         [HttpPost("her-yerden-cik")]
         [Authorize]
         [Karalevha.API.Filters.AllowWhileBanned]
-        public async Task<IActionResult> LogoutEverywhere([FromServices] ChatConnections connections)
+        public async Task<IActionResult> LogoutEverywhere([FromServices] HubRelay relay)
         {
             var id = CurrentUser.IdOf(User);
             var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == id);
             if (user == null) return Unauthorized();
-            await EndOtherSessionsAsync(user, connections);
+            await EndOtherSessionsAsync(user, relay);
             AuthCookie.Clear(HttpContext);
             return Ok(new { message = "Bütün cihazlardaki oturumların kapatıldı." });
         }
@@ -307,7 +307,7 @@ namespace Karalevha.API.Controllers
         [HttpPost("sifre-sifirla")]
         [EnableRateLimiting("AuthLimiter")]
         public async Task<IActionResult> ResetPassword(ResetPasswordDto dto, [FromServices] LoginThrottle throttle,
-            [FromServices] ChatConnections connections)
+            [FromServices] HubRelay relay)
         {
             const string invalid = "Bağlantı geçersiz ya da süresi dolmuş. Yeni bir bağlantı iste.";
             var email = dto.Email.Trim().ToLowerInvariant();
@@ -324,7 +324,7 @@ namespace Karalevha.API.Controllers
             user.EmailConfirmed = true;
             user.EmailVerificationToken = null;
             user.EmailVerificationTokenExpiresAt = null;
-            await EndOtherSessionsAsync(user, connections); // şifreyi bilen başkası varsa oturumu kapanır
+            await EndOtherSessionsAsync(user, relay); // şifreyi bilen başkası varsa oturumu kapanır
             throttle.Succeeded(user.NormalizedUsername);
             throttle.Succeeded(user.Email);
             return Ok(new { message = "Şifren değişti. Yeni şifrenle giriş yapabilirsin." });
@@ -342,7 +342,7 @@ namespace Karalevha.API.Controllers
         [Karalevha.API.Filters.AllowWhileBanned]
         [EnableRateLimiting("AuthLimiter")]
         public async Task<IActionResult> DeleteAccount(DeleteAccountDto dto, [FromServices] AccountDeletion deletion,
-            [FromServices] ChatConnections connections, [FromServices] ChannelAccessGuard guard)
+            [FromServices] HubRelay relay, [FromServices] ChannelAccessGuard guard)
         {
             var id = CurrentUser.IdOf(User);
             var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == id);
@@ -356,7 +356,7 @@ namespace Karalevha.API.Controllers
             var ownedChannels = await _context.ObaChannels.Where(c => c.Oba!.OwnerId == user.Id).Select(c => c.Id).ToListAsync();
             await deletion.DeleteAsync(user.Id);
             await _current.RoleChangedAsync(_context, user.Id); // her API örneği bu kişinin rolünü unutur
-            connections.Abort(user.Id);                       // kişinin bütün canlı bağlantıları kesilir
+            await relay.AbortUserAsync(user.Id);              // kişinin her örnekteki canlı bağlantıları kesilir
             await guard.RecheckChannelsAsync(ownedChannels);  // devredilen obalarda erişim sürer, silinenlerde kalkar
             AuthCookie.Clear(HttpContext);
             return Ok(new { message = "Hesabın ve verilerin silindi." });

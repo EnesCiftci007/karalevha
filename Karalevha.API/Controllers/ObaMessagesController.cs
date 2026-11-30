@@ -16,17 +16,17 @@ namespace Karalevha.API.Controllers
     public class ObaMessagesController : ControllerBase
     {
         private readonly AppDbContext _context;
-        private readonly IHubContext<ChatHub> _hubContext;
+        private readonly HubRelay _relay;
         private readonly ObaFileStorage _storage;
         private readonly CurrentUser _current;
         private readonly NotificationService _notifications;
         private readonly ObaAccess _access;
         private readonly ILogger<ObaMessagesController> _logger;
 
-        public ObaMessagesController(AppDbContext context, IHubContext<ChatHub> hubContext, ObaFileStorage storage, CurrentUser current, NotificationService notifications, ObaAccess access, ILogger<ObaMessagesController> logger)
+        public ObaMessagesController(AppDbContext context, HubRelay relay, ObaFileStorage storage, CurrentUser current, NotificationService notifications, ObaAccess access, ILogger<ObaMessagesController> logger)
         {
             _context = context;
-            _hubContext = hubContext;
+            _relay = relay;
             _storage = storage;
             _current = current;
             _notifications = notifications;
@@ -77,7 +77,7 @@ namespace Karalevha.API.Controllers
             await _context.SaveChangesAsync();
             await _storage.DeleteAsync(stored);
 
-            _ = _hubContext.Clients.Group(channelId.ToString()).SendAsync("MessageDeleted", messageId)
+            _ = _relay.ToChannelAsync(channelId, "MessageDeleted", messageId)
                 .ContinueWith(t => _logger.LogWarning(t.Exception, "Mesaj silme olayı yayınlanamadı"), TaskContinuationOptions.OnlyOnFaulted);
             return Ok(new { success = true });
         }
@@ -289,8 +289,8 @@ namespace Karalevha.API.Controllers
             var username = User.FindFirst(ClaimTypes.Name)?.Value ?? "Bilinmeyen";
             var dto = ToDto(message, userId, username);
 
-            // Fire and forget SignalR broadcast
-            _ = _hubContext.Clients.Group(message.ChannelId.ToString()).SendAsync("ReceiveMessage", dto)
+            // Bütün API örneklerinde kanalı dinleyenlere; yanıt beklemez
+            _ = _relay.ToChannelAsync(message.ChannelId, "ReceiveMessage", dto)
                 .ContinueWith(t => _logger.LogWarning(t.Exception, "Mesaj canlı yayınlanamadı"), TaskContinuationOptions.OnlyOnFaulted);
             return dto;
         }
