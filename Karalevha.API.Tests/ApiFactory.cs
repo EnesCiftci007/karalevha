@@ -33,6 +33,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     /// <summary>Gönderilen e-postalar: gerçek e-posta yerine burada toplanır</summary>
     public FakeEmail Email { get; } = new();
 
+    /// <summary>API'nin yazdığı günlük satırları (gizli değer sızıyor mu diye bakmak için)</summary>
+    public LogSink Logs { get; } = new();
+
     private readonly string _storageRoot;
     private readonly bool _ownsStorage;
 
@@ -81,6 +84,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         {
             foreach (var d in services.Where(d => d.ServiceType == typeof(IEmailService)).ToList()) services.Remove(d);
             services.AddSingleton<IEmailService>(Email);
+            services.AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider>(Logs);
         });
     }
 
@@ -229,5 +233,26 @@ public sealed class FakeEmail : IEmailService
         var link = SentTo(email).Last();
         var query = System.Web.HttpUtility.ParseQueryString(new Uri(link).Query);
         return query["token"]!;
+    }
+}
+
+/// <summary>Günlüğe yazılanları bellekte toplar</summary>
+public sealed class LogSink : Microsoft.Extensions.Logging.ILoggerProvider
+{
+    private readonly ConcurrentQueue<(string Category, string Text)> _entries = new();
+
+    public IEnumerable<string> From(string category) => _entries.Where(e => e.Category == category).Select(e => e.Text);
+
+    public Microsoft.Extensions.Logging.ILogger CreateLogger(string categoryName) => new Logger(categoryName, _entries);
+    public void Dispose() { }
+
+    private sealed class Logger(string category, ConcurrentQueue<(string, string)> entries) : Microsoft.Extensions.Logging.ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => logLevel >= Microsoft.Extensions.Logging.LogLevel.Warning;
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (IsEnabled(logLevel)) entries.Enqueue((category, formatter(state, exception)));
+        }
     }
 }

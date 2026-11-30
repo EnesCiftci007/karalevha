@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
+import { reportError } from '../../services/errorReport';
 
 interface Props {
   children: ReactNode;
@@ -21,6 +22,7 @@ export default class ErrorBoundary extends Component<Props, State> {
     if (import.meta.env.DEV) {
       console.error('ErrorBoundary:', error, info);
     }
+    reportError(error, 'render', info.componentStack ?? undefined);
   }
 
   render() {
@@ -31,7 +33,7 @@ export default class ErrorBoundary extends Component<Props, State> {
           <AlertTriangle className="w-8 h-8 text-uyari mx-auto mb-3" aria-hidden="true" />
           <h1 className="font-display font-bold text-lg text-tebesir">Sayfa yüklenirken bir sorun oluştu</h1>
           <p className="mt-2 text-sm text-tebesir-soluk">
-            Bağlantı kesilmiş ya da yeni bir sürüm yayınlanmış olabilir. Sayfayı yenileyip tekrar dene.
+            Bağlantı kesilmiş ya da yeni bir sürüm yayınlanmış olabilir. Sayfayı yenileyip tekrar dene. Hata otomatik olarak bildirildi.
           </p>
           <div className="mt-5 flex justify-center gap-3">
             <button
