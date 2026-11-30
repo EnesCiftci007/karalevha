@@ -186,6 +186,16 @@ builder.Services.AddRateLimiter(options =>
                 PermitLimit = Limit(60)
             }));
 
+    // Tarayıcı hata bildirimleri: günlüğü doldurmasın diye kişi/IP başına dakikada 10
+    options.AddPolicy("ClientErrorLimiter", ctx =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            ctx.User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                Window = TimeSpan.FromMinutes(1),
+                PermitLimit = Limit(10)
+            }));
+
     options.AddPolicy("SearchLimiter", ctx =>
         RateLimitPartition.GetFixedWindowLimiter(
             ctx.User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
@@ -256,7 +266,16 @@ app.MapHub<Karalevha.API.Hubs.NotificationHub>("/notificationhub");
 // /health: süreç ayakta mı (platformun canlılık kontrolü). /health/hazir: veritabanına da ulaşıyor mu.
 app.MapHealthChecks("/health", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions { Predicate = _ => false });
 app.MapHealthChecks("/health/hazir", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions { Predicate = c => c.Tags.Contains("hazir") });
-app.Map("/error", () => Results.Json(new { message = "Beklenmeyen bir hata oluştu." }, statusCode: 500)).AllowAnonymous();
+// Hata kodu: kişi bildirince günlükte aynı hata bulunabilsin (hata günlüğe TraceId ile yazılır)
+app.Map("/error", (HttpContext http, ILogger<Program> log) =>
+{
+    var code = System.Diagnostics.Activity.Current?.TraceId.ToString() ?? http.TraceIdentifier;
+    var failure = http.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerPathFeature>();
+    // Ayrıntılı yığın izini ara katman zaten yazar; bu satır kişinin gördüğü kodu o hataya bağlar
+    log.LogError("Hata kodu {Code}: {Method} {Path} {Exception}", code, http.Request.Method,
+        failure?.Path ?? http.Request.Path.Value, failure?.Error.GetType().Name);
+    return Results.Json(new { message = $"Beklenmeyen bir hata oluştu. (Hata kodu: {code[..Math.Min(12, code.Length)]})", code }, statusCode: 500);
+}).AllowAnonymous();
 
 app.Run();
 return 0;
