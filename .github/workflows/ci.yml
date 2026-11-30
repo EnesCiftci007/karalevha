@@ -56,6 +56,51 @@ jobs:
       - name: Tip denetimi ve derleme
         run: npm run build
 
+  e2e:
+    name: Uçtan uca testler
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      KARALEVHA_E2E_DB: Host=localhost;Port=5432;Database=karalevha_e2e;Username=postgres;Password=postgres
+      DOTNET_NOLOGO: true
+    defaults:
+      run:
+        working-directory: karalevha-client
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: karalevha-client/package-lock.json
+      - run: npm ci
+      - name: Tarayıcı
+        run: npx playwright install --with-deps chromium
+      - name: API'yi derle
+        run: dotnet build ../Karalevha.API
+      - name: Testler
+        run: npm run e2e
+      - name: Hata raporu
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-raporu
+          path: karalevha-client/playwright-report
+          retention-days: 7
+
   docker:
     name: Docker imajı
     runs-on: ubuntu-latest
