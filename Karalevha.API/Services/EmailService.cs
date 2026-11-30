@@ -20,7 +20,23 @@ namespace Karalevha.API.Services
             _env = env;
         }
 
-        public async Task SendVerificationEmailAsync(string toEmail, string verificationLink)
+        public bool CanSend => !string.IsNullOrEmpty(_configuration["Resend:ApiKey"]) || _env.IsDevelopment();
+
+        public Task SendVerificationEmailAsync(string toEmail, string verificationLink) =>
+            SendAsync(toEmail, verificationLink,
+                subject: "KaraLevha: e-posta adresini doğrula",
+                intro: "KaraLevha hesabını açmak için e-posta adresini doğrula:",
+                button: "E-posta adresimi doğrula",
+                outro: "Bağlantı 24 saat geçerli. Bu kaydı sen yapmadıysan bu e-postayı yok sayabilirsin.");
+
+        public Task SendPasswordResetEmailAsync(string toEmail, string resetLink) =>
+            SendAsync(toEmail, resetLink,
+                subject: "KaraLevha: şifre sıfırlama",
+                intro: "KaraLevha hesabın için şifre sıfırlama istendi. Yeni şifreni belirlemek için:",
+                button: "Yeni şifre belirle",
+                outro: "Bağlantı 1 saat geçerli ve bir kez kullanılabilir. Bunu sen istemediysen bu e-postayı yok say; şifren değişmez.");
+
+        private async Task SendAsync(string toEmail, string link, string subject, string intro, string button, string outro)
         {
             var apiKey = _configuration["Resend:ApiKey"];
             var fromEmail = _configuration["Resend:FromEmail"] ?? "onboarding@resend.dev";
@@ -29,27 +45,21 @@ namespace Karalevha.API.Services
             {
                 if (_env.IsDevelopment())
                 {
-                    _logger.LogWarning("Resend API Key missing. MOCK EMAIL SENT:");
-                    _logger.LogWarning($"To: {toEmail}");
-                    _logger.LogWarning($"Link: {verificationLink}");
+                    // Yerelde gerçek e-posta yok: bağlantı günlüğe yazılır
+                    _logger.LogWarning("Resend anahtarı yok, e-posta gönderilmedi (geliştirme). Kime: {To} Konu: {Subject} Bağlantı: {Link}", toEmail, subject, link);
                     return;
                 }
-                else
-                {
-                    throw new InvalidOperationException("Resend API Key is missing in Production environment.");
-                }
+                throw new InvalidOperationException("Resend API Key is missing in Production environment.");
             }
 
+            var href = System.Net.WebUtility.HtmlEncode(link);
             var payload = new
             {
                 from = $"KaraLevha <{fromEmail}>",
                 to = new[] { toEmail },
-                subject = "KaraLevha: e-posta adresini doğrula",
-                html = $"<p>Merhaba,</p><p>KaraLevha hesabını açmak için e-posta adresini doğrula:</p>"
-                     + $"<p><a href=\"{System.Net.WebUtility.HtmlEncode(verificationLink)}\">E-posta adresimi doğrula</a></p>"
-                     + "<p>Bağlantı 24 saat geçerli. Bu kaydı sen yapmadıysan bu e-postayı yok sayabilirsin.</p>",
-                text = $"KaraLevha hesabını açmak için e-posta adresini doğrula:\n{verificationLink}\n\n"
-                     + "Bağlantı 24 saat geçerli. Bu kaydı sen yapmadıysan bu e-postayı yok sayabilirsin.",
+                subject,
+                html = $"<p>Merhaba,</p><p>{intro}</p><p><a href=\"{href}\">{button}</a></p><p>{outro}</p>",
+                text = $"{intro}\n{link}\n\n{outro}",
             };
 
             var json = JsonSerializer.Serialize(payload);
@@ -73,7 +83,7 @@ namespace Karalevha.API.Services
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Failed to send verification email to {Email}", toEmail);
+                _logger.LogError(ex, "E-posta gönderilemedi ({Subject}) {Email}", subject, toEmail);
                 throw;
             }
         }

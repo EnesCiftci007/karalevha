@@ -172,7 +172,15 @@ export default function Auth() {
                 className="girdi"
               />
             </Field>
-            <Field id="sifre" label="Şifre">
+            <Field
+              id="sifre"
+              label="Şifre"
+              aside={isLogin ? (
+                <Link to={email.includes('@') ? `/sifremi-unuttum?email=${encodeURIComponent(email.trim())}` : '/sifremi-unuttum'} className="text-xs text-tebesir-silik underline underline-offset-4 hover:text-tebesir">
+                  Şifremi unuttum
+                </Link>
+              ) : undefined}
+            >
               <input
                 id="sifre"
                 type="password"

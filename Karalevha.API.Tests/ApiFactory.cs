@@ -201,14 +201,23 @@ public sealed class Toggles : ConfigurationProvider, IConfigurationSource
     }
 }
 
-/// <summary>Doğrulama bağlantılarını gönderilmiş gibi saklar</summary>
+/// <summary>Doğrulama ve şifre sıfırlama bağlantılarını gönderilmiş gibi saklar</summary>
 public sealed class FakeEmail : IEmailService
 {
     private readonly ConcurrentDictionary<string, List<string>> _sent = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>false: e-posta altyapısı yokmuş gibi (canlıda anahtar tanımlanmamış)</summary>
+    public bool CanSend { get; set; } = true;
+
     public Task SendVerificationEmailAsync(string toEmail, string verificationLink)
     {
         _sent.GetOrAdd(toEmail, _ => new List<string>()).Add(verificationLink);
+        return Task.CompletedTask;
+    }
+
+    public Task SendPasswordResetEmailAsync(string toEmail, string resetLink)
+    {
+        _sent.GetOrAdd(toEmail, _ => new List<string>()).Add(resetLink);
         return Task.CompletedTask;
     }
 

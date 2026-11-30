@@ -19,6 +19,7 @@ const Gizlilik = lazy(() => import('./pages/Gizlilik'));
 const Kurulum = lazy(() => import('./pages/Kurulum'));
 const Auth = lazy(() => import('./pages/Auth'));
 const VerifyEmail = lazy(() => import('./pages/VerifyEmail'));
+const SifreSifirla = lazy(() => import('./pages/SifreSifirla'));
 const Projeler = lazy(() => import('./pages/Projeler'));
 const ProjeDetay = lazy(() => import('./pages/ProjeDetay'));
 const Tasarim = lazy(() => import('./pages/Tasarim'));
@@ -49,6 +50,8 @@ function App() {
             <Routes>
               <Route path="/auth" element={page(<Auth />)} />
               <Route path="/verify-email" element={page(<VerifyEmail />)} />
+              <Route path="/sifremi-unuttum" element={page(<SifreSifirla />)} />
+              <Route path="/sifre-sifirla" element={page(<SifreSifirla />)} />
 
               {/* Tüm sayfalar giriş yapmadan gezilebilir; paylaşım ve yazma işlemleri giriş ister. */}
               <Route path="/" element={<MainLayout />}>

@@ -265,6 +265,71 @@ namespace Karalevha.API.Controllers
             return Ok(new { message = "Bütün cihazlardaki oturumların kapatıldı." });
         }
 
+        /// <summary>Şifre sıfırlama bağlantısı 1 saat geçerli; yeni bağlantı en erken 1 dakika sonra</summary>
+        private static readonly TimeSpan ResetLifetime = TimeSpan.FromHours(1);
+        private const string ResetReply = "Bu adres kayıtlıysa şifre sıfırlama bağlantısı gönderildi. Gelen kutunu (ve gereksiz klasörünü) kontrol et.";
+
+        // POST: api/auth/sifremi-unuttum
+        // Adresin kayıtlı olup olmadığı belli olmasın diye her durumda aynı yanıt verilir.
+        [HttpPost("sifremi-unuttum")]
+        [EnableRateLimiting("AuthLimiter")]
+        public async Task<IActionResult> ForgotPassword(ForgotPasswordDto dto, [FromServices] ILogger<AuthController> log)
+        {
+            if (!_email.CanSend)
+                return StatusCode(503, new { message = "Şifre sıfırlama e-postası şu an gönderilemiyor. Kulüp yöneticilerine yaz." });
+
+            var email = dto.Email.Trim().ToLowerInvariant();
+            var user = await _context.Users.FirstOrDefaultAsync(u => u.Email == email);
+            if (user == null) return Ok(new { message = ResetReply });
+
+            // Birinin gelen kutusunu doldurmak için art arda istenemesin; yanıt yine aynı
+            var issuedAt = user.PasswordResetTokenExpiresAt - ResetLifetime;
+            if (issuedAt > DateTime.UtcNow - ResendCooldown) return Ok(new { message = ResetReply });
+
+            var token = NewToken();
+            user.PasswordResetToken = HashToken(token);
+            user.PasswordResetTokenExpiresAt = DateTime.UtcNow.Add(ResetLifetime);
+            await _context.SaveChangesAsync();
+            try
+            {
+                await _email.SendPasswordResetEmailAsync(user.Email,
+                    $"{FrontendBaseUrl()}/sifre-sifirla?email={Uri.EscapeDataString(user.Email)}&token={Uri.EscapeDataString(token)}");
+            }
+            catch (Exception e)
+            {
+                // Yanıt değişmez: hata, adresin kayıtlı olduğunu ele vermesin
+                log.LogError(e, "Şifre sıfırlama e-postası gönderilemedi");
+            }
+            return Ok(new { message = ResetReply });
+        }
+
+        // POST: api/auth/sifre-sifirla   — e-postadaki bağlantıyla yeni şifre (bağlantı bir kez kullanılır)
+        [HttpPost("sifre-sifirla")]
+        [EnableRateLimiting("AuthLimiter")]
+        public async Task<IActionResult> ResetPassword(ResetPasswordDto dto, [FromServices] LoginThrottle throttle,
+            [FromServices] ChatConnections connections)
+        {
+            const string invalid = "Bağlantı geçersiz ya da süresi dolmuş. Yeni bir bağlantı iste.";
+            var email = dto.Email.Trim().ToLowerInvariant();
+            var user = await _context.Users.FirstOrDefaultAsync(u => u.Email == email);
+            var stored = user?.PasswordResetToken;
+            var valid = user != null && stored != null && user.PasswordResetTokenExpiresAt > DateTime.UtcNow &&
+                CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(stored), Encoding.UTF8.GetBytes(HashToken(dto.Token)));
+            if (!valid) return BadRequest(new { message = invalid });
+
+            user!.PasswordHash = BCrypt.Net.BCrypt.EnhancedHashPassword(dto.NewPassword);
+            user.PasswordResetToken = null;
+            user.PasswordResetTokenExpiresAt = null;
+            // Bağlantı e-postaya geldiğine göre adres de doğrulanmış olur
+            user.EmailConfirmed = true;
+            user.EmailVerificationToken = null;
+            user.EmailVerificationTokenExpiresAt = null;
+            await EndOtherSessionsAsync(user, connections); // şifreyi bilen başkası varsa oturumu kapanır
+            throttle.Succeeded(user.NormalizedUsername);
+            throttle.Succeeded(user.Email);
+            return Ok(new { message = "Şifren değişti. Yeni şifrenle giriş yapabilirsin." });
+        }
+
         public class DeleteAccountDto
         {
             public string Password { get; set; } = string.Empty;
