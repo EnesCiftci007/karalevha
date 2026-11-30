@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Download, Trash2 } from 'lucide-react';
+import { Download, KeyRound, LogOut, Trash2 } from 'lucide-react';
 import { api, apiFetch } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import Field from '../ui/Field';
 import Modal from '../ui/Modal';
 
 /**
- * Profilde yalnızca kişinin kendisine görünen "Hesap" bölümü: verilerini indirmek ve hesabını silmek
- * (KVKK madde 11). Silme şifre ve kullanıcı adıyla onaylanır.
+ * Profilde yalnızca kişinin kendisine görünen "Hesap" bölümü: şifre değiştirmek, bütün cihazlardan çıkmak,
+ * verilerini indirmek ve hesabını silmek (KVKK madde 11). Silme şifre ve kullanıcı adıyla onaylanır.
  */
 export default function AccountPanel({ username }: { username: string }) {
   const { logout } = useAuth();
@@ -20,6 +20,57 @@ export default function AccountPanel({ username }: { username: string }) {
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [changing, setChanging] = useState(false);
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [repeat, setRepeat] = useState('');
+  const [changeError, setChangeError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [signingOut, setSigningOut] = useState(false);
+
+  const closeChange = () => {
+    if (busy) return;
+    setChanging(false);
+    setCurrent('');
+    setNext('');
+    setRepeat('');
+    setChangeError('');
+  };
+
+  const changePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    if (next.length < 6) return setChangeError('Yeni şifre en az 6 karakter olmalı.');
+    if (next !== repeat) return setChangeError('Yeni şifreler birbirini tutmuyor.');
+    setBusy(true);
+    setChangeError('');
+    try {
+      const res = await api<{ message: string }>('/api/auth/sifre-degistir', {
+        method: 'POST',
+        body: JSON.stringify({ currentPassword: current, newPassword: next }),
+      });
+      setBusy(false);
+      setNotice(res.message);
+      setChanging(false);
+      setCurrent('');
+      setNext('');
+      setRepeat('');
+    } catch (err) {
+      setChangeError(err instanceof Error ? err.message : 'Şifre değiştirilemedi.');
+      setBusy(false);
+    }
+  };
+
+  const signOutEverywhere = async () => {
+    setSigningOut(true);
+    try {
+      await api('/api/auth/her-yerden-cik', { method: 'POST' });
+    } catch {
+      // oturum zaten kapanmış olabilir; yine de bu cihazdan çıkılır
+    }
+    logout();
+    navigate('/auth', { replace: true });
+  };
 
   const download = async () => {
     setDownloading(true);
@@ -62,6 +113,12 @@ export default function AccountPanel({ username }: { username: string }) {
         Verilerin nasıl işlendiğini <Link to="/gizlilik" className="underline underline-offset-4 hover:text-tebesir">aydınlatma metninde</Link> okuyabilirsin.
       </p>
       <div className="flex flex-col gap-2">
+        <button type="button" onClick={() => { setNotice(''); setChanging(true); }} className="btn-ikincil justify-start">
+          <KeyRound className="w-4 h-4" aria-hidden="true" />Şifremi değiştir
+        </button>
+        <button type="button" onClick={signOutEverywhere} disabled={signingOut} className="btn-ikincil justify-start">
+          <LogOut className="w-4 h-4" aria-hidden="true" />{signingOut ? 'Çıkılıyor…' : 'Bütün cihazlardan çık'}
+        </button>
         <button type="button" onClick={download} disabled={downloading} className="btn-ikincil justify-start">
           <Download className="w-4 h-4" aria-hidden="true" />{downloading ? 'Hazırlanıyor…' : 'Verilerimi indir'}
         </button>
@@ -70,6 +127,31 @@ export default function AccountPanel({ username }: { username: string }) {
         </button>
       </div>
       {downloadError && <p className="mt-2 text-xs text-hata" role="alert">{downloadError}</p>}
+      {notice && <p className="mt-2 text-xs text-basari" role="status">{notice}</p>}
+
+      {changing && (
+        <Modal title="Şifreni değiştir" onClose={closeChange}>
+          <form onSubmit={changePassword} className="p-5 space-y-4">
+            <p className="text-sm text-tebesir-soluk">Şifren değişince diğer cihazlardaki oturumların kapanır; bu cihazda açık kalırsın.</p>
+            <Field id="sifre-mevcut" label="Mevcut şifren">
+              <input id="sifre-mevcut" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} className="girdi" required />
+            </Field>
+            <Field id="sifre-yeni" label="Yeni şifre (en az 6 karakter)">
+              <input id="sifre-yeni" type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} className="girdi" required minLength={6} maxLength={128} />
+            </Field>
+            <Field id="sifre-tekrar" label="Yeni şifre (tekrar)">
+              <input id="sifre-tekrar" type="password" autoComplete="new-password" value={repeat} onChange={(e) => setRepeat(e.target.value)} className="girdi" required />
+            </Field>
+            {changeError && <p className="text-sm text-hata" role="alert">{changeError}</p>}
+            <div className="flex justify-end gap-3">
+              <button type="button" onClick={closeChange} disabled={busy} className="btn-ikincil">Vazgeç</button>
+              <button type="submit" disabled={busy || !current || !next || !repeat} className="btn-ana">
+                {busy ? 'Kaydediliyor…' : 'Şifreyi değiştir'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
 
       {deleting && (
         <Modal title="Hesabını sil" onClose={() => !busy && setDeleting(false)}>

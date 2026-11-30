@@ -31,8 +31,13 @@ namespace Karalevha.API.Services
         /// <summary>İsteğe eklenen rol bilgisinin türü ve vereni: JWT'den gelen hiçbir bilgi bunun yerine geçemez</summary>
         private const string RoleClaimType = "karalevha:db-role";
         private const string RoleClaimIssuer = "KaraLevha.RoleCache";
+        /// <summary>Oturum jetonundaki oturum sürümü (User.SessionVersion). Eski jetonlarda yok: 0 sayılır.</summary>
+        public const string SessionVersionClaim = "kl_sv";
 
-        private sealed record Entry(string Role, DateTime LoadedAt);
+        private sealed record Entry(string Role, int SessionVersion, DateTime LoadedAt);
+
+        /// <summary>Kişinin güncel rolü ve oturum sürümü. SessionVersion null: okunamadı, kontrol edilemez.</summary>
+        public sealed record Account(string Role, int? SessionVersion);
 
         private readonly ConcurrentDictionary<int, Entry> _roles = new();
         private readonly IServiceScopeFactory _scopes;
@@ -59,56 +64,67 @@ namespace Karalevha.API.Services
         /// Kişinin güncel rolü: taze önbellekten ya da veritabanından. Okunamazsa User.
         /// Hesap yoksa (silinmiş) null: o oturum artık geçersizdir.
         /// </summary>
-        public async Task<string?> GetRoleAsync(int userId, CancellationToken ct = default)
+        public async Task<string?> GetRoleAsync(int userId, CancellationToken ct = default) =>
+            (await GetAccountAsync(userId, ct))?.Role;
+
+        /// <summary>
+        /// Rol ve oturum sürümü, taze önbellekten ya da veritabanından. Okunamazsa User (oturum sürümü
+        /// bilinmez). Hesap yoksa (silinmiş) null.
+        /// </summary>
+        public async Task<Account?> GetAccountAsync(int userId, CancellationToken ct = default)
         {
             if (_listening && _roles.TryGetValue(userId, out var cached)
                 && cached.LoadedAt >= _listeningSince && DateTime.UtcNow - cached.LoadedAt < _maxAge)
-                return cached.Role;
+                return new Account(cached.Role, cached.SessionVersion);
 
             var version = Interlocked.Read(ref _version);
-            string? role;
+            Account? account;
             try
             {
                 using var scope = _scopes.CreateScope();
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-                role = await db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.Role).FirstOrDefaultAsync(ct);
+                account = await db.Users.AsNoTracking().Where(u => u.Id == userId)
+                    .Select(u => new Account(u.Role, u.SessionVersion)).FirstOrDefaultAsync(ct);
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
                 _roles.TryRemove(userId, out _);
                 _log.LogError(e, "Rol okunamadı; kişi bu istekte User sayılıyor");
-                return Roles.User;
+                return new Account(Roles.User, null);
             }
 
-            if (role == null)
+            if (account == null)
             {
                 _roles.TryRemove(userId, out _);
                 return null; // hesap yok (silinmiş)
             }
             // Okurken bir değişiklik haberi geldiyse okunan değer eski olabilir: önbelleğe yazılmaz
             if (Interlocked.Read(ref _version) == version)
-                _roles[userId] = new Entry(role, DateTime.UtcNow);
-            return role;
+                _roles[userId] = new Entry(account.Role, account.SessionVersion!.Value, DateTime.UtcNow);
+            return account;
         }
 
         /// <summary>
-        /// Kimlik doğrulamadan sonra her istekte: güncel rolü isteğin kimliğine ekler. Hesap silinmişse oturum
-        /// (başka bir cihazda açık kalmış çerez) geçersiz sayılır ve istek girişsiz gibi işlenir.
+        /// Kimlik doğrulamadan sonra her istekte: güncel rolü isteğin kimliğine ekler. Hesap silinmişse ya da
+        /// oturum eskimişse (şifre değişti, "her yerden çık") oturum geçersiz sayılır ve istek girişsiz gibi işlenir.
         /// </summary>
         public async Task AttachAsync(HttpContext http)
         {
             if (IdOf(http.User) is not { } id) return;
-            var role = await GetRoleAsync(id, http.RequestAborted);
-            if (role == null)
+            var account = await GetAccountAsync(id, http.RequestAborted);
+            if (account == null || (account.SessionVersion is { } current && current != SessionVersionOf(http.User)))
             {
                 http.User = new ClaimsPrincipal(new ClaimsIdentity());
                 return;
             }
-            http.User.AddIdentity(new ClaimsIdentity(new[] { new Claim(RoleClaimType, role, ClaimValueTypes.String, RoleClaimIssuer) }));
+            http.User.AddIdentity(new ClaimsIdentity(new[] { new Claim(RoleClaimType, account.Role, ClaimValueTypes.String, RoleClaimIssuer) }));
         }
 
+        public static int SessionVersionOf(ClaimsPrincipal principal) =>
+            int.TryParse(principal.FindFirst(SessionVersionClaim)?.Value, out var v) ? v : 0;
+
         /// <summary>
-        /// Rol değişikliği kaydedildikten sonra çağrılır: bu örnekte hemen, diğer örneklerde NOTIFY ile geçerli
+        /// Rol ya da oturum sürümü değişikliği (ya da hesap silme) kaydedildikten sonra çağrılır: bu örnekte hemen, diğer örneklerde NOTIFY ile geçerli
         /// olur. Bir işlemin içinde çağrılırsa haber işlem onaylanınca gider.
         /// </summary>
         public async Task RoleChangedAsync(AppDbContext db, int userId)

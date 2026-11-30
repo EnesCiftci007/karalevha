@@ -29,4 +29,37 @@ namespace Karalevha.API.DTOs
         [StringLength(128)]
         public string Password { get; set; } = string.Empty;
     }
+
+    public class ChangePasswordDto
+    {
+        [Required]
+        [StringLength(128)]
+        public string CurrentPassword { get; set; } = string.Empty;
+
+        [Required]
+        [StringLength(128, MinimumLength = 6, ErrorMessage = "Şifre 6-128 karakter arası olmalıdır.")]
+        public string NewPassword { get; set; } = string.Empty;
+    }
+
+    public class ForgotPasswordDto
+    {
+        [Required]
+        [StringLength(100)]
+        public string Email { get; set; } = string.Empty;
+    }
+
+    public class ResetPasswordDto
+    {
+        [Required]
+        [StringLength(100)]
+        public string Email { get; set; } = string.Empty;
+
+        [Required]
+        [StringLength(200)]
+        public string Token { get; set; } = string.Empty;
+
+        [Required]
+        [StringLength(128, MinimumLength = 6, ErrorMessage = "Şifre 6-128 karakter arası olmalıdır.")]
+        public string NewPassword { get; set; } = string.Empty;
+    }
 }

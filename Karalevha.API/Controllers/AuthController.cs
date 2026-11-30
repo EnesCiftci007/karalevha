@@ -204,6 +204,67 @@ namespace Karalevha.API.Controllers
             return Ok(new { user = UserDto(user) });
         }
 
+        /// <summary>
+        /// Oturum sürümünü artırır: kişinin bütün eski oturumları (her API örneğinde) geçersiz olur ve canlı
+        /// bağlantıları kesilir. Çağıran kaydetmeden önce kendi değişikliklerini user'a yazmış olur.
+        /// </summary>
+        private async Task EndOtherSessionsAsync(User user, ChatConnections connections)
+        {
+            user.SessionVersion++;
+            await _context.SaveChangesAsync();
+            await _current.RoleChangedAsync(_context, user.Id); // her örnek bu kişinin önbelleğini unutur
+            connections.Abort(user.Id);
+        }
+
+        // POST: api/auth/sifre-degistir
+        // Mevcut şifre istenir. Başarılı olunca diğer cihazlardaki oturumlar kapanır; bu cihaz açık kalır.
+        [HttpPost("sifre-degistir")]
+        [Authorize]
+        [Karalevha.API.Filters.AllowWhileBanned]
+        [EnableRateLimiting("AuthLimiter")]
+        public async Task<IActionResult> ChangePassword(ChangePasswordDto dto, [FromServices] LoginThrottle throttle,
+            [FromServices] ChatConnections connections)
+        {
+            var id = CurrentUser.IdOf(User);
+            var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == id);
+            if (user == null) return Unauthorized();
+
+            // Açık unutulmuş bir oturumdan şifre tahmini: girişle aynı hesap başına sınır
+            if (throttle.BlockedUntil(user.NormalizedUsername) is { } until)
+            {
+                var minutes = Math.Max(1, (int)Math.Ceiling((until - DateTime.UtcNow).TotalMinutes));
+                return StatusCode(429, new { message = $"Çok fazla hatalı şifre denendi. {minutes} dakika sonra tekrar dene." });
+            }
+            if (!BCrypt.Net.BCrypt.EnhancedVerify(dto.CurrentPassword, user.PasswordHash))
+            {
+                throttle.Failed(user.NormalizedUsername);
+                return BadRequest(new { message = "Mevcut şifre yanlış." });
+            }
+            if (dto.NewPassword == dto.CurrentPassword)
+                return BadRequest(new { message = "Yeni şifre eskisiyle aynı olamaz." });
+
+            user.PasswordHash = BCrypt.Net.BCrypt.EnhancedHashPassword(dto.NewPassword);
+            user.PasswordResetToken = null;
+            user.PasswordResetTokenExpiresAt = null;
+            await EndOtherSessionsAsync(user, connections);
+            AuthCookie.Set(HttpContext, GenerateJwtToken(user)); // bu cihaz yeni sürümle açık kalır
+            return Ok(new { message = "Şifren değişti. Diğer cihazlardaki oturumların kapatıldı." });
+        }
+
+        // POST: api/auth/her-yerden-cik   — bütün cihazlardaki oturumları kapatır (bu cihaz dahil)
+        [HttpPost("her-yerden-cik")]
+        [Authorize]
+        [Karalevha.API.Filters.AllowWhileBanned]
+        public async Task<IActionResult> LogoutEverywhere([FromServices] ChatConnections connections)
+        {
+            var id = CurrentUser.IdOf(User);
+            var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == id);
+            if (user == null) return Unauthorized();
+            await EndOtherSessionsAsync(user, connections);
+            AuthCookie.Clear(HttpContext);
+            return Ok(new { message = "Bütün cihazlardaki oturumların kapatıldı." });
+        }
+
         public class DeleteAccountDto
         {
             public string Password { get; set; } = string.Empty;
@@ -375,6 +436,8 @@ namespace Karalevha.API.Controllers
             {
                 new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
                 new Claim(ClaimTypes.Name, user.Username),
+                // Oturum sürümü: şifre değişince eski jetonlar geçersiz olur (CurrentUser.AttachAsync)
+                new Claim(CurrentUser.SessionVersionClaim, user.SessionVersion.ToString()),
                 // Rol bilerek yok: yetki her istekte veritabanındaki güncel rolden gelir (CurrentUser)
             };
 

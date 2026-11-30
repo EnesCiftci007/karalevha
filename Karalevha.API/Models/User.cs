@@ -47,6 +47,17 @@ namespace Karalevha.API.Models
         [MaxLength(100)]
         public string? EmailVerificationToken { get; set; }
         public DateTime? EmailVerificationTokenExpiresAt { get; set; }
+
+        /// <summary>
+        /// Oturum sürümü: oturum jetonunda da yazar. Şifre değişince ya da "her yerden çık" denince artar ve
+        /// eski jetonlar (başka cihazlarda açık kalmış oturumlar) geçersiz olur.
+        /// </summary>
+        public int SessionVersion { get; set; }
+
+        // Şifre sıfırlama: e-postayla gelen tek kullanımlık kodun SHA-256 özeti ve son geçerlilik zamanı
+        [MaxLength(100)]
+        public string? PasswordResetToken { get; set; }
+        public DateTime? PasswordResetTokenExpiresAt { get; set; }
     }
 
     public static class Roles
