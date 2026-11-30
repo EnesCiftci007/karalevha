@@ -42,7 +42,16 @@ public sealed class TestClient
         if (reg.StatusCode != HttpStatusCode.OK && reg.StatusCode != HttpStatusCode.Created && reg.StatusCode != HttpStatusCode.Conflict && reg.StatusCode != HttpStatusCode.BadRequest)
             throw new InvalidOperationException($"Kayıt olmadı: {reg.StatusCode} {await reg.Content.ReadAsStringAsync()}");
 
-        var login = await http.PostAsJsonAsync("/api/auth/login", new { usernameOrEmail = username, password = ApiFactory.Password });
+        return await LoginWith(http, username, ApiFactory.Password);
+    }
+
+    /// <summary>Var olan hesapla yeni bir oturum açar (başka bir cihaz gibi)</summary>
+    public static Task<TestClient> Login(ApiFactory api, string username, string password) =>
+        LoginWith(Browser(api), username, password);
+
+    private static async Task<TestClient> LoginWith(HttpClient http, string username, string password)
+    {
+        var login = await http.PostAsJsonAsync("/api/auth/login", new { usernameOrEmail = username, password });
         var body = JsonNode.Parse(await login.Content.ReadAsStringAsync())!;
         if (!login.IsSuccessStatusCode) throw new InvalidOperationException($"Giriş olmadı: {body}");
         // Oturum, yanıtın koyduğu HttpOnly çerezde; istemci onu kendisi taşır
