@@ -30,3 +30,5 @@ vite.config.d.ts
 *.tsbuildinfo
 vite.config.js
 vite.config.d.ts
+test-results/
+playwright-report/

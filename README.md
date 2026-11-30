@@ -77,8 +77,24 @@ Bağlantı `KARALEVHA_TEST_DB` ortam değişkeninden alınır; yoksa API'nin use
 kullanılır ve veritabanı adı `karalevha_test` yapılır. Testlerde istek sınırları kapalıdır
 (`RateLimits:Disabled`) ve dosyalar geçici bir klasöre yazılır.
 
+### Uçtan uca testler (Playwright)
+
+`karalevha-client/e2e` klasöründeki testler siteyi gerçek tarayıcıda kullanır: kayıt ve giriş, şifre
+değiştirme, akışa gönderi, obada canlı mesaj (iki ayrı kişi). Playwright API'yi ve siteyi kendisi başlatır
+(5199 ve 5179 portları). Veritabanı `KARALEVHA_E2E_DB` ortam değişkeninden alınır ve adında `e2e` geçmelidir:
+
+```powershell
+$env:KARALEVHA_E2E_DB = 'Host=localhost;Port=5433;Database=karalevha_e2e;Username=...;Password=...'
+$env:E2E_CHANNEL = 'msedge'   # bilgisayardaki Edge; ya da bir kez: npx playwright install chromium
+cd karalevha-client
+npm run e2e
+```
+
+Veritabanı yoksa API açılışta kurar. Her test benzersiz adlarla yeni hesap açtığı için veritabanını
+sıfırlamak gerekmez.
+
 GitHub'da her PR'da `.github/workflows/ci.yml` çalışır: API testleri, istemcinin lint ve derlemesi,
-Docker imajının derlenmesi.
+uçtan uca testler, Docker imajının derlenmesi.
 
 ## 👀 Giriş yapmadan gezinme
 
