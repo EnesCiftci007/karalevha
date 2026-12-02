@@ -185,7 +185,7 @@ function CommentForm({
 
   return (
     <form onSubmit={submit} className="flex gap-3 items-start">
-      <Avatar name={user.username} size="sm" />
+      <Avatar name={user.username} size="sm" photo={user.avatarUrl} />
       <div className="flex-1 min-w-0">
         <label htmlFor={id} className="sr-only">{placeholder}</label>
         <textarea
@@ -267,7 +267,7 @@ export function Comments({ type, id, ownerId, onCountChange }: { type: TargetTyp
     const canDelete = user && (user.id === c.userId || user.id === ownerId || user.isAdmin);
     return (
       <div className="group flex gap-3">
-        <Avatar name={c.username} size="sm" />
+        <Avatar name={c.username} size="sm" photo={c.avatarUrl} />
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-2">
             <UserLink username={c.username} className="text-sm font-semibold text-tebesir" />

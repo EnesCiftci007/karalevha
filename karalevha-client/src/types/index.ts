@@ -3,6 +3,8 @@ export interface User {
   username: string;
   email: string;
   avatarSeed: string;
+  /** Profil fotoğrafı (/uploads/avatars/...); yoksa baş harf */
+  avatarUrl?: string | null;
   isAdmin?: boolean;
   role?: 'User' | 'Admin' | 'Owner';
   /** Doluysa hesap bu ana kadar askıda: okuyabilir, yazamaz */
@@ -18,11 +20,11 @@ export interface Post {
   createdAt: string;
   editedAt?: string | null;
   tags?: string[];
-  user: { id: number; username: string; avatarSeed: string; };
+  user: { id: number; username: string; avatarSeed: string; avatarUrl?: string | null };
   /** /uploads/posts/... adresleri (en fazla 4) */
   images?: string[];
   /** Alıntılanan gönderi (silindiyse null) */
-  quoted?: { id: number; content: string; images: string[]; createdAt: string; user: { id: number; username: string } } | null;
+  quoted?: { id: number; content: string; images: string[]; createdAt: string; user: { id: number; username: string; avatarUrl?: string | null } } | null;
   quoteCount?: number;
   poll?: PostPoll | null;
   isBookmarked?: boolean;
@@ -216,6 +218,7 @@ export interface CommentItem {
   createdAt: string;
   userId: number;
   username: string;
+  avatarUrl?: string | null;
   /** Yanıtsa ana yorum (tek seviye) */
   parentId?: number | null;
   likes: number;

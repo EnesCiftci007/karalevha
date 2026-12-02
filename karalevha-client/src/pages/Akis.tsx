@@ -267,7 +267,7 @@ export default function Akis() {
           {/* Yazma kutusu */}
           {user ? (
             <form onSubmit={handlePostSubmit} className="flex gap-3 pb-5 border-b border-levha-cizgi">
-              <Avatar name={user.username} />
+              <Avatar name={user.username} photo={user.avatarUrl} />
               <div className="flex-1 min-w-0">
                 <label htmlFor="akis-yaz" className="sr-only">Yeni gönderi</label>
                 <textarea

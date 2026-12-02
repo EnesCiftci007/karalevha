@@ -75,7 +75,7 @@ namespace Karalevha.API.Controllers
         private static object ToDto(ObaAnnouncement a) => new
         {
             a.Id, a.Title, a.Content, a.IsPinned, a.CreatedAt, a.UpdatedAt,
-            Author = a.User == null ? null : new { a.User.Id, a.User.Username, a.User.AvatarSeed },
+            Author = a.User == null ? null : new { a.User.Id, a.User.Username, a.User.AvatarSeed, AvatarUrl = a.User.AvatarPath },
         };
 
         // GET: api/obapano/{channelId}/duyurular   — sabitlenenler önce, sonra en yeni
@@ -171,7 +171,7 @@ namespace Karalevha.API.Controllers
         private static object ToDto(ObaBoardCard c) => new
         {
             c.Id, c.Column, c.Title, c.Description, c.Tag, c.Position, c.CreatedAt, c.UpdatedAt,
-            Assignee = c.Assignee == null ? null : new { c.Assignee.Id, c.Assignee.Username, c.Assignee.AvatarSeed },
+            Assignee = c.Assignee == null ? null : new { c.Assignee.Id, c.Assignee.Username, c.Assignee.AvatarSeed, AvatarUrl = c.Assignee.AvatarPath },
             CreatedBy = c.CreatedBy?.Username,
         };
 

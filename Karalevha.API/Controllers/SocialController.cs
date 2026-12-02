@@ -141,6 +141,7 @@ namespace Karalevha.API.Controllers
                     c.CreatedAt,
                     c.UserId,
                     Username = c.User!.Username,
+                    AvatarUrl = c.User.AvatarPath,
                     c.ParentId,
                     Likes = _context.Likes.Count(l => l.TargetType == "comment" && l.TargetId == c.Id),
                     Liked = me != null && _context.Likes.Any(l => l.TargetType == "comment" && l.TargetId == c.Id && l.UserId == me),

@@ -31,6 +31,14 @@ namespace Karalevha.API.Models
         [MaxLength(300)]
         public string? Bio { get; set; }
 
+        /// <summary>Profil fotoğrafı: /uploads/avatars/... (yoksa baş harf gösterilir)</summary>
+        [MaxLength(200)]
+        public string? AvatarPath { get; set; }
+
+        /// <summary>Profildeki kişisel bağlantı (portfolyo, GitHub vb.; http/https)</summary>
+        [MaxLength(200)]
+        public string? Website { get; set; }
+
         /// <summary>İlgi alanları: akışta bu etiketli yeni gönderiler öne çıkar</summary>
         public List<string> Interests { get; set; } = new();
 

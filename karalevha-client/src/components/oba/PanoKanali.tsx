@@ -16,7 +16,7 @@ interface Card {
   description: string | null;
   tag: string | null;
   position: number;
-  assignee: { id: number; username: string } | null;
+  assignee: { id: number; username: string; avatarUrl?: string | null } | null;
   createdBy: string | null;
 }
 
@@ -141,7 +141,7 @@ export default function PanoKanali({ channelId, obaId, connection }: { channelId
                             {card.tag && <span className="text-xs px-1.5 py-0.5 rounded bg-levha-yuzey border border-levha-cizgi text-tebesir-soluk">{card.tag}</span>}
                             {card.assignee && (
                               <span className="ml-auto flex items-center gap-1.5 text-xs text-tebesir-silik" title={`Sorumlu: ${card.assignee.username}`}>
-                                <Avatar name={card.assignee.username} size="sm" />
+                                <Avatar name={card.assignee.username} size="sm" photo={card.assignee.avatarUrl} />
                                 <span className="truncate max-w-[8rem]">{card.assignee.username}</span>
                               </span>
                             )}

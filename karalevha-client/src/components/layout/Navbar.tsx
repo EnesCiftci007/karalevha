@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { LogOut, Menu, Search, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import NotificationBell from './NotificationBell';
+import { API_URL } from '../../services/api';
 import MessagesButton from './MessagesButton';
 import AdminLink from './AdminLink';
 import { Logo, Wordmark } from '../brand/Brand';
@@ -138,9 +139,13 @@ export default function Navbar({ fluid = false }: { fluid?: boolean }) {
               <MessagesButton />
               <NotificationBell />
               <Link to={`/u/${encodeURIComponent(user.username)}`} className="flex items-center gap-2 pl-1 pr-2 py-1 rounded-md hover:bg-levha-yuzey transition-colors" title="Profilin">
-                <span className="w-7 h-7 rounded-full bg-isaret/15 text-isaret border border-isaret/40 flex items-center justify-center font-display font-bold text-sm" aria-hidden="true">
-                  {user.username.charAt(0).toLocaleUpperCase('tr')}
-                </span>
+                {user.avatarUrl ? (
+                  <img src={`${API_URL}${user.avatarUrl}`} alt="" className="w-7 h-7 rounded-full object-cover border border-isaret/40" />
+                ) : (
+                  <span className="w-7 h-7 rounded-full bg-isaret/15 text-isaret border border-isaret/40 flex items-center justify-center font-display font-bold text-sm" aria-hidden="true">
+                    {user.username.charAt(0).toLocaleUpperCase('tr')}
+                  </span>
+                )}
                 <span className="hidden sm:block text-sm font-medium text-tebesir max-w-[120px] truncate">{user.username}</span>
               </Link>
               <button onClick={handleLogout} className="p-2 rounded-md text-tebesir-silik hover:text-tebesir hover:bg-levha-yuzey transition-colors" title="Çıkış yap" aria-label="Çıkış yap">

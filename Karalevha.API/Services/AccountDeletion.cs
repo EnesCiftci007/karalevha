@@ -32,6 +32,7 @@ namespace Karalevha.API.Services
         public async Task DeleteAsync(int userId)
         {
             var publicFiles = new List<string?>();   // /uploads/... yolları
+            publicFiles.Add(await _db.Users.Where(u => u.Id == userId).Select(u => u.AvatarPath).FirstOrDefaultAsync());
             var obaFiles = new List<string?>();      // oba-files/ adları
             var marketFiles = new List<string>();    // market/ adları
 

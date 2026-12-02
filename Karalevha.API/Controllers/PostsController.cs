@@ -46,14 +46,14 @@ namespace Karalevha.API.Controllers
                 p.EditedAt,
                 p.Tags,
                 p.Images,
-                User = new { p.User!.Id, p.User.Username, p.User.AvatarSeed },
+                User = new { p.User!.Id, p.User.Username, p.User.AvatarSeed, AvatarUrl = p.User.AvatarPath },
                 Quoted = p.QuotedPost == null ? null : new
                 {
                     p.QuotedPost.Id,
                     p.QuotedPost.Content,
                     p.QuotedPost.Images,
                     p.QuotedPost.CreatedAt,
-                    User = new { p.QuotedPost.User!.Id, p.QuotedPost.User.Username, p.QuotedPost.User.AvatarSeed },
+                    User = new { p.QuotedPost.User!.Id, p.QuotedPost.User.Username, p.QuotedPost.User.AvatarSeed, AvatarUrl = p.QuotedPost.User.AvatarPath },
                 },
                 QuoteCount = _context.Posts.Count(q => q.QuotedPostId == p.Id),
                 Poll = _context.PostPolls.Where(pp => pp.PostId == p.Id).Select(pp => new

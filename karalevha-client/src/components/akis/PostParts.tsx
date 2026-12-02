@@ -47,7 +47,7 @@ export function QuotedPost({ quoted }: { quoted: NonNullable<Post['quoted']> | n
   return (
     <Link to={`/akis#gonderi-${quoted.id}`} className="mt-2 block rounded-lg border border-levha-cizgi px-3 py-2 hover:border-tebesir-silik transition-colors">
       <span className="flex items-center gap-2 text-sm">
-        <Avatar name={quoted.user.username} size="sm" />
+        <Avatar name={quoted.user.username} size="sm" photo={quoted.user.avatarUrl} />
         <span className="font-medium text-tebesir">{quoted.user.username}</span>
         <span className="text-tebesir-silik">· {timeAgo(quoted.createdAt)}</span>
       </span>

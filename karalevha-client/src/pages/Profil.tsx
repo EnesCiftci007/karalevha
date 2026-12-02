@@ -21,6 +21,8 @@ interface Profile {
   isAdmin: boolean;
   role: 'User' | 'Admin' | 'Owner';
   bio: string | null;
+  website: string | null;
+  avatarUrl: string | null;
   interests: string[];
   /** Yalnızca kişinin kendisine ve yöneticilere dolu gelir */
   bannedUntil: string | null;
@@ -82,7 +84,7 @@ export default function Profil() {
   return (
     <div>
       <header className="flex flex-wrap items-center gap-4 mb-8">
-        <div className="scale-150 origin-left mr-4"><Avatar name={profile.username} /></div>
+        <Avatar name={profile.username} size="lg" photo={profile.avatarUrl} />
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <h1 className="font-display font-bold text-xl text-tebesir truncate">{profile.username}</h1>
@@ -107,9 +109,14 @@ export default function Profil() {
         </div>
       </header>
 
-      {(profile.bio || profile.interests.length > 0) && (
+      {(profile.bio || profile.website || profile.interests.length > 0) && (
         <div className="-mt-4 mb-6 max-w-okuma">
           {profile.bio && <p className="text-base text-tebesir-soluk whitespace-pre-wrap break-words">{profile.bio}</p>}
+          {profile.website && (
+            <a href={profile.website} target="_blank" rel="noopener noreferrer nofollow ugc" className="mt-1 inline-block text-sm text-isaret hover:underline underline-offset-4 break-all">
+              {profile.website.replace(/^https?:\/\//, '').replace(/\/$/, '')}
+            </a>
+          )}
           {profile.interests.length > 0 && (
             <div className="flex flex-wrap gap-x-3 gap-y-1 mt-2">
               {profile.interests.map((t) => (
@@ -259,9 +266,12 @@ export default function Profil() {
         <EditProfileModal
           bio={profile.bio}
           interests={profile.interests}
+          website={profile.website}
+          avatarUrl={profile.avatarUrl}
+          onPhoto={(avatarUrl) => patch({ avatarUrl })}
           onClose={() => setEditing(false)}
-          onSaved={(bio, interests) => {
-            patch({ bio, interests });
+          onSaved={(bio, interests, website) => {
+            patch({ bio, interests, website });
             setEditing(false);
           }}
         />

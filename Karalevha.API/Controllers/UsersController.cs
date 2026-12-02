@@ -70,6 +70,8 @@ namespace Karalevha.API.Controllers
                 user.Username,
                 JoinedAt = user.CreatedAt,
                 user.Bio,
+                user.Website,
+                AvatarUrl = user.AvatarPath,
                 user.Interests,
                 user.Role,
                 IsAdmin = Roles.IsStaff(user.Role),
@@ -144,7 +146,13 @@ namespace Karalevha.API.Controllers
         {
             public string? Bio { get; set; }
             public List<string>? Interests { get; set; }
+            /// <summary>Verilmezse (null) değişmez; boş yazı bağlantıyı kaldırır</summary>
+            public string? Website { get; set; }
         }
+
+        /// <summary>Kişisel bağlantı: yalnızca http/https, en fazla 200 karakter; "javascript:" vb. kabul edilmez</summary>
+        public static bool IsValidWebsite(string url) =>
+            url.Length <= 200 && Uri.TryCreate(url, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttps || u.Scheme == Uri.UriSchemeHttp) && !string.IsNullOrEmpty(u.Host);
 
         // PUT: api/users/me
         [HttpPut("users/me")]
@@ -157,10 +165,66 @@ namespace Karalevha.API.Controllers
             var bio = string.IsNullOrWhiteSpace(dto.Bio) ? null : dto.Bio.Trim();
             if (bio?.Length > 300) return BadRequest(new { message = "Tanıtım en fazla 300 karakter olabilir." });
 
+            if (dto.Website != null)
+            {
+                var website = dto.Website.Trim();
+                if (website.Length > 0 && !website.Contains("://")) website = "https://" + website;
+                if (website.Length > 0 && !IsValidWebsite(website)) return BadRequest(new { message = "Bağlantı geçerli bir http(s) adresi olmalı." });
+                user.Website = website.Length == 0 ? null : website;
+            }
+
             user.Bio = bio;
             if (dto.Interests != null) user.Interests = PostTags.Clean(dto.Interests, PostTags.All.Length);
             await _context.SaveChangesAsync();
-            return Ok(new { user.Bio, user.Interests });
+            return Ok(new { user.Bio, user.Interests, user.Website });
+        }
+
+        private const long MaxAvatarSize = 3 * 1024 * 1024;
+
+        // POST: api/users/me/fotograf   (multipart: photo) — JPG, PNG ya da WebP, en fazla 3 MB
+        [HttpPost("users/me/fotograf")]
+        [Authorize]
+        [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("UploadLimiter")]
+        [RequestSizeLimit(MaxAvatarSize + 100_000)]
+        [RequestFormLimits(MultipartBodyLengthLimit = MaxAvatarSize + 100_000)]
+        public async Task<IActionResult> UploadPhoto(IFormFile? photo, [FromServices] IFileStore store)
+        {
+            var user = await _context.Users.FindAsync(CurrentUser.IdOf(User));
+            if (user == null) return Unauthorized();
+            if (photo == null || photo.Length == 0) return BadRequest(new { message = "Bir fotoğraf seç." });
+            if (photo.Length > MaxAvatarSize) return BadRequest(new { message = "Fotoğraf en fazla 3 MB olabilir." });
+            if (await ImageFiles.DetectAsync(photo) is not { } kind) return BadRequest(new { message = "Fotoğraf JPG, PNG ya da WebP olmalı." });
+
+            var name = $"{Guid.NewGuid():N}{kind.Ext}";
+            await using (var stream = photo.OpenReadStream())
+                await store.SaveAsync($"uploads/avatars/{name}", stream, kind.ContentType);
+            var old = user.AvatarPath;
+            user.AvatarPath = $"/uploads/avatars/{name}";
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch
+            {
+                await store.DeleteAsync($"uploads/avatars/{name}");
+                throw;
+            }
+            await UploadFiles.DeleteAsync(store, new[] { old });
+            return Ok(new { avatarUrl = user.AvatarPath });
+        }
+
+        // DELETE: api/users/me/fotograf   — fotoğrafı kaldır (baş harfe döner)
+        [HttpDelete("users/me/fotograf")]
+        [Authorize]
+        public async Task<IActionResult> DeletePhoto([FromServices] IFileStore store)
+        {
+            var user = await _context.Users.FindAsync(CurrentUser.IdOf(User));
+            if (user == null) return Unauthorized();
+            var old = user.AvatarPath;
+            user.AvatarPath = null;
+            await _context.SaveChangesAsync();
+            await UploadFiles.DeleteAsync(store, new[] { old });
+            return Ok(new { avatarUrl = (string?)null });
         }
 
         /// <summary>Dalların görünen adları (istemcideki projectCategories ile aynı); "robotik" araması dalı bulsun</summary>

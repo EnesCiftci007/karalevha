@@ -65,6 +65,7 @@ namespace Karalevha.API.Controllers
             user.Username,
             user.Email,
             user.AvatarSeed,
+            AvatarUrl = user.AvatarPath,
             user.Role,
             IsAdmin = Roles.IsStaff(user.Role),
             BannedUntil = user.BannedUntil > DateTime.UtcNow ? user.BannedUntil : null,
@@ -376,7 +377,7 @@ namespace Karalevha.API.Controllers
             var data = new
             {
                 hazirlanma = DateTime.UtcNow,
-                hesap = new { user.Id, user.Username, user.Email, user.Role, user.EmailConfirmed, user.BannedUntil },
+                hesap = new { user.Id, user.Username, user.Email, user.Role, user.EmailConfirmed, user.BannedUntil, user.Bio, user.Website, ProfilFotografi = user.AvatarPath },
                 projeler = await _context.Projects.AsNoTracking().Where(p => p.UserId == id)
                     .Select(p => new { p.Id, p.Title, p.Description, p.RepoUrl, p.Category, p.CreatedAt }).Take(cap).ToListAsync(),
                 ekipUyelikleri = await _context.ProjectMembers.AsNoTracking().Where(m => m.UserId == id)

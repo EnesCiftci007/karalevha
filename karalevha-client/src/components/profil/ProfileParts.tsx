@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Crown, ShieldCheck, UserCheck, UserPlus } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -74,20 +74,57 @@ export function FollowListModal({ username, direction, onClose }: { username: st
   );
 }
 
-/** Kendi profilini düzenle: tanıtım ve ilgi alanları */
-export function EditProfileModal({ bio, interests, onSaved, onClose }: { bio: string | null; interests: string[]; onSaved: (bio: string | null, interests: string[]) => void; onClose: () => void }) {
+/** Kendi profilini düzenle: fotoğraf, tanıtım, kişisel bağlantı ve ilgi alanları */
+export function EditProfileModal({ bio, interests, website, avatarUrl, onSaved, onPhoto, onClose }: {
+  bio: string | null; interests: string[]; website: string | null; avatarUrl: string | null;
+  onSaved: (bio: string | null, interests: string[], website: string | null) => void;
+  /** Fotoğraf hemen kaydedilir (formun Kaydet'inden bağımsız) */
+  onPhoto: (avatarUrl: string | null) => void;
+  onClose: () => void;
+}) {
+  const { user, refreshUser } = useAuth();
   const [text, setText] = useState(bio ?? '');
+  const [link, setLink] = useState(website ?? '');
+  const [photo, setPhoto] = useState(avatarUrl);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const photoRef = useRef<HTMLInputElement>(null);
   const [picked, setPicked] = useState<string[]>(interests);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+
+  const changePhoto = async (file: File | null) => {
+    if (file && file.size > 3 * 1024 * 1024) return setError('Fotoğraf en fazla 3 MB olabilir.');
+    setPhotoBusy(true);
+    setError('');
+    try {
+      let next: string | null = null;
+      if (file) {
+        const form = new FormData();
+        form.append('photo', file);
+        next = (await api<{ avatarUrl: string }>('/api/users/me/fotograf', { method: 'POST', body: form })).avatarUrl;
+      } else {
+        await api('/api/users/me/fotograf', { method: 'DELETE' });
+      }
+      setPhoto(next);
+      onPhoto(next);
+      void refreshUser(); // üst menüdeki küçük resim
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Fotoğraf kaydedilemedi.');
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     setError('');
     try {
-      const d = await api<{ bio: string | null; interests: string[] }>('/api/users/me', { method: 'PUT', body: JSON.stringify({ bio: text, interests: picked }) });
-      onSaved(d.bio, d.interests);
+      const d = await api<{ bio: string | null; interests: string[]; website: string | null }>('/api/users/me', {
+        method: 'PUT',
+        body: JSON.stringify({ bio: text, interests: picked, website: link }),
+      });
+      onSaved(d.bio, d.interests, d.website);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Kaydedilemedi.');
       setSaving(false);
@@ -97,8 +134,22 @@ export function EditProfileModal({ bio, interests, onSaved, onClose }: { bio: st
   return (
     <Modal title="Profili düzenle" onClose={() => !saving && onClose()}>
       <form onSubmit={submit} className="p-5 space-y-5">
+        <div className="flex items-center gap-4">
+          <Avatar name={user?.username ?? '?'} size="lg" photo={photo} />
+          <div className="flex flex-wrap gap-2">
+            <input ref={photoRef} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" tabIndex={-1} onChange={(e) => { void changePhoto(e.target.files?.[0] ?? null); e.target.value = ''; }} />
+            <button type="button" className="btn-ikincil" disabled={photoBusy} onClick={() => photoRef.current?.click()}>
+              {photoBusy ? 'Yükleniyor…' : photo ? 'Fotoğrafı değiştir' : 'Fotoğraf yükle'}
+            </button>
+            {photo && <button type="button" className="btn-sade" disabled={photoBusy} onClick={() => void changePhoto(null)}>Kaldır</button>}
+            <p className="w-full text-xs text-tebesir-silik">JPG, PNG ya da WebP, en fazla 3 MB.</p>
+          </div>
+        </div>
         <Field id="profil-bio" label="Tanıtım" note="isteğe bağlı" hint={`${300 - text.length} karakter kaldı`}>
           <textarea id="profil-bio" value={text} maxLength={300} rows={3} onChange={(e) => setText(e.target.value)} className="girdi resize-none" placeholder="Ne üzerinde çalışıyorsun, neyle ilgileniyorsun?" />
+        </Field>
+        <Field id="profil-link" label="Kişisel bağlantı" note="isteğe bağlı" hint="Portfolyo, GitHub, kişisel site…">
+          <input id="profil-link" value={link} maxLength={200} inputMode="url" onChange={(e) => setLink(e.target.value)} className="girdi" placeholder="github.com/kullanici" />
         </Field>
         <fieldset>
           <legend className="alan-etiketi">İlgi alanları</legend>

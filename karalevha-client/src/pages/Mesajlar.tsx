@@ -21,6 +21,7 @@ interface DirectMessage {
 interface Partner {
   id: number;
   username: string;
+  avatarUrl?: string | null;
 }
 
 interface Conversation {
@@ -77,7 +78,7 @@ export default function Mesajlar() {
                       aria-current={active ? 'page' : undefined}
                       className={`flex items-center gap-3 px-2 py-2 rounded-md transition-colors ${active ? 'bg-levha-yuzey' : 'hover:bg-levha-yuzey/60'}`}
                     >
-                      <Avatar name={c.partner.username} size="sm" />
+                      <Avatar name={c.partner.username} size="sm" photo={c.partner.avatarUrl} />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-baseline gap-2">
                           <span className={`truncate text-sm ${c.unread > 0 ? 'font-semibold text-tebesir' : 'text-tebesir'}`}>{c.partner.username}</span>
@@ -266,7 +267,7 @@ function Thread({ username, meId, onChanged }: { username: string; meId: number;
         </Link>
         {partner && (
           <>
-            <Avatar name={partner.username} size="sm" />
+            <Avatar name={partner.username} size="sm" photo={partner.avatarUrl} />
             <h2 className="text-base font-semibold text-tebesir truncate"><UserLink username={partner.username} /></h2>
           </>
         )}

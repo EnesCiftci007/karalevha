@@ -62,7 +62,7 @@ namespace Karalevha.API.Controllers
             var messages = await db.DirectMessages.AsNoTracking().Where(m => lastIds.Contains(m.Id)).ToDictionaryAsync(m => m.Id);
             var partnerIds = last.Select(x => x.PartnerId).ToList();
             var partners = await db.Users.AsNoTracking().Where(u => partnerIds.Contains(u.Id))
-                .ToDictionaryAsync(u => u.Id, u => new { u.Id, u.Username, u.AvatarSeed });
+                .ToDictionaryAsync(u => u.Id, u => new { u.Id, u.Username, u.AvatarSeed, AvatarUrl = u.AvatarPath });
 
             return Ok(last.Where(x => partners.ContainsKey(x.PartnerId)).Select(x => new
             {
@@ -113,7 +113,7 @@ namespace Karalevha.API.Controllers
 
             return Ok(new
             {
-                partner = new { partner.Id, partner.Username, partner.AvatarSeed },
+                partner = new { partner.Id, partner.Username, partner.AvatarSeed, AvatarUrl = partner.AvatarPath },
                 hasOlder,
                 items = page.Select(ToDto),
             });

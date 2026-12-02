@@ -616,7 +616,7 @@ export default function ObaDetay() {
 
         {user && (
           <div className="h-14 flex items-center gap-2.5 px-3 border-t border-levha-cizgi shrink-0">
-            <Avatar name={user.username} size="sm" />
+            <Avatar name={user.username} size="sm" photo={user.avatarUrl} />
             <span className="min-w-0">
               <span className="block text-sm font-medium text-tebesir truncate">{user.username}</span>
               <span className="block text-xs text-tebesir-silik">{isConnected ? 'Bağlı' : 'Bağlanıyor…'}</span>
