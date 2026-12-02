@@ -260,6 +260,7 @@ namespace Karalevha.API.Controllers
             if (removed > 0)
             {
                 await _context.ObaChannelMembers.Where(m => m.UserId == userId && m.Channel!.ObaId == id).ExecuteDeleteAsync();
+                await _context.ObaMemberRoles.Where(a => a.UserId == userId && a.ObaId == id).ExecuteDeleteAsync();
                 await _context.Obalar.Where(o => o.Id == id && o.MemberCount > 1)
                     .ExecuteUpdateAsync(s => s.SetProperty(o => o.MemberCount, o => o.MemberCount - 1));
                 // Ayrılanın açık bağlantısı gizli oba/kanal mesajlarını almaya devam etmesin

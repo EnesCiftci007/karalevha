@@ -40,6 +40,8 @@ namespace Karalevha.API.Data
         public DbSet<PollVote> PollVotes { get; set; }
         public DbSet<PostBookmark> PostBookmarks { get; set; }
         public DbSet<Filament> Filaments { get; set; }
+        public DbSet<ObaRole> ObaRoles { get; set; }
+        public DbSet<ObaMemberRole> ObaMemberRoles { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -100,6 +102,15 @@ namespace Karalevha.API.Data
             modelBuilder.Entity<UserFollow>().HasIndex(f => f.FollowingId);
             modelBuilder.Entity<UserFollow>().HasOne(f => f.Follower).WithMany().HasForeignKey(f => f.FollowerId).OnDelete(DeleteBehavior.Cascade);
             modelBuilder.Entity<UserFollow>().HasOne(f => f.Following).WithMany().HasForeignKey(f => f.FollowingId).OnDelete(DeleteBehavior.Cascade);
+
+            // Oba rolleri: oba ya da rol silinince atamalar da gider; hesap silinince kişinin atamaları gider
+            modelBuilder.Entity<ObaRole>().HasIndex(r => new { r.ObaId, r.Name }).IsUnique();
+            modelBuilder.Entity<ObaRole>().HasOne(r => r.Oba).WithMany().HasForeignKey(r => r.ObaId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<ObaMemberRole>().HasIndex(a => new { a.RoleId, a.UserId }).IsUnique();
+            modelBuilder.Entity<ObaMemberRole>().HasIndex(a => new { a.ObaId, a.UserId });
+            modelBuilder.Entity<ObaMemberRole>().HasOne(a => a.Role).WithMany().HasForeignKey(a => a.RoleId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<ObaMemberRole>().HasOne(a => a.User).WithMany().HasForeignKey(a => a.UserId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<ObaMemberRole>().HasOne<Oba>().WithMany().HasForeignKey(a => a.ObaId).OnDelete(DeleteBehavior.Cascade);
 
             modelBuilder.Entity<MarketOrder>().HasOne(o => o.Filament).WithMany().HasForeignKey(o => o.FilamentId).OnDelete(DeleteBehavior.SetNull);
 

@@ -56,6 +56,28 @@ namespace Karalevha.API.Services
         public static bool CanManage(ObaChannel channel, int? userId) =>
             userId != null && (channel.Oba?.OwnerId == userId || channel.CreatedById == userId);
 
+        /// <summary>Kişinin obadaki rol yetkileri (kurucu ikisine de sahip; obadan ayrılan rolünü kaybeder)</summary>
+        public sealed record RolePerms(bool ManageChannels, bool ManageMessages);
+
+        public async Task<RolePerms> PermsAsync(Oba oba, int? userId)
+        {
+            if (userId == null) return new RolePerms(false, false);
+            if (oba.OwnerId == userId) return new RolePerms(true, true);
+            var roles = await _context.ObaMemberRoles.AsNoTracking()
+                .Where(a => a.ObaId == oba.Id && a.UserId == userId
+                    && _context.ObaMembers.Any(m => m.ObaId == oba.Id && m.UserId == userId))
+                .Select(a => new { a.Role!.ManageChannels, a.Role.ManageMessages }).ToListAsync();
+            return new RolePerms(roles.Any(r => r.ManageChannels), roles.Any(r => r.ManageMessages));
+        }
+
+        /// <summary>Kanalı yönetebilir mi: kurucu, kanalı açan ya da "Kanalları yönet" rolü olan (kanalı görebiliyorsa)</summary>
+        public async Task<bool> CanManageAsync(ObaChannel channel, int? userId)
+        {
+            if (CanManage(channel, userId)) return true;
+            if (userId == null || !(await PermsAsync(channel.Oba!, userId)).ManageChannels) return false;
+            return (await ChannelAsync(channel, userId)).CanRead;
+        }
+
         /// <summary>Gizli kanalı okuyabilen kişiler (bahsetme bildirimleri için).</summary>
         public async Task<HashSet<int>> PrivateChannelReadersAsync(ObaChannel channel)
         {

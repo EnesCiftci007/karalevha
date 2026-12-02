@@ -68,7 +68,9 @@ namespace Karalevha.API.Controllers
             if (message == null) return NotFound(new { message = "Mesaj bulunamadı." });
 
             var userId = CurrentUser.IdOf(User);
-            var allowed = userId == message.UserId || userId == message.Channel?.Oba?.OwnerId || _current.IsAdmin(User);
+            var allowed = userId == message.UserId || userId == message.Channel?.Oba?.OwnerId || _current.IsAdmin(User)
+                || (message.Channel?.Oba != null && (await _access.PermsAsync(message.Channel.Oba, userId)).ManageMessages
+                    && (await _access.ChannelAsync(message.Channel, userId)).CanRead);
             if (!allowed) return StatusCode(403, new { message = "Bu mesajı silemezsin." });
 
             var stored = message.FileStoredName;
@@ -99,14 +101,14 @@ namespace Karalevha.API.Controllers
             return new ChannelAccess(channel, canRead, canWrite);
         }
 
-        private static object ToDto(ObaMessage m, int userId, string username) => new
+        private static object ToDto(ObaMessage m, int userId, string username, string? avatarUrl = null, object? role = null) => new
         {
             m.Id,
             // İstemci canlı mesajı yalnızca açık kanala ekler (başka kanalın mesajı karışmasın)
             m.ChannelId,
             m.Content,
             m.CreatedAt,
-            User = new { Id = userId, Username = username },
+            User = new { Id = userId, Username = username, AvatarUrl = avatarUrl, Role = role },
             File = m.FileStoredName == null ? null : new
             {
                 Name = m.FileName,
@@ -124,6 +126,7 @@ namespace Karalevha.API.Controllers
             if (!access.CanRead) return CurrentUserId == null ? Unauthorized() : StatusCode(403);
 
             var limit = Math.Clamp(take, 1, 200);
+            var obaId = access.Channel.ObaId;
             var query = _context.ObaMessages
                 .AsNoTracking()
                 .Where(m => m.ChannelId == channelId);
@@ -139,7 +142,15 @@ namespace Karalevha.API.Controllers
                     m.ChannelId,
                     m.Content,
                     m.CreatedAt,
-                    User = new { Id = m.UserId, Username = m.User != null ? m.User.Username : "Bilinmeyen" },
+                    User = new
+                    {
+                        Id = m.UserId,
+                        Username = m.User != null ? m.User.Username : "Bilinmeyen",
+                        AvatarUrl = m.User != null ? m.User.AvatarPath : null,
+                        // Obadaki en üst rolü (sohbette adın yanında renkli etiket)
+                        Role = _context.ObaMemberRoles.Where(a => a.ObaId == obaId && a.UserId == m.UserId)
+                            .OrderByDescending(a => a.Role!.Position).Select(a => new { a.Role!.Name, a.Role.Color }).FirstOrDefault(),
+                    },
                     File = m.FileStoredName == null ? null : new
                     {
                         Name = m.FileName,
@@ -197,7 +208,7 @@ namespace Karalevha.API.Controllers
             await NotifyMentions(access.Channel, content, userId.Value);
             await _context.SaveChangesAsync();
 
-            return Ok(Broadcast(message, userId.Value));
+            return Ok(await Broadcast(message, userId.Value));
         }
 
         // POST: api/obamessages/{channelId}/file  (multipart: file + opsiyonel content)
@@ -257,7 +268,7 @@ namespace Karalevha.API.Controllers
                 throw;
             }
 
-            return Ok(Broadcast(message, userId.Value));
+            return Ok(await Broadcast(message, userId.Value));
         }
 
         // GET: api/obamessages/file/{messageId}
@@ -286,10 +297,14 @@ namespace Karalevha.API.Controllers
                 enableRangeProcessing: stored.Content.CanSeek);
         }
 
-        private object Broadcast(ObaMessage message, int userId)
+        private async Task<object> Broadcast(ObaMessage message, int userId)
         {
             var username = User.FindFirst(ClaimTypes.Name)?.Value ?? "Bilinmeyen";
-            var dto = ToDto(message, userId, username);
+            var obaId = await _context.ObaChannels.Where(c => c.Id == message.ChannelId).Select(c => c.ObaId).FirstAsync();
+            var avatar = await _context.Users.Where(u => u.Id == userId).Select(u => u.AvatarPath).FirstOrDefaultAsync();
+            var role = await _context.ObaMemberRoles.Where(a => a.ObaId == obaId && a.UserId == userId)
+                .OrderByDescending(a => a.Role!.Position).Select(a => new { a.Role!.Name, a.Role.Color }).FirstOrDefaultAsync();
+            var dto = ToDto(message, userId, username, avatar, role);
 
             // Bütün API örneklerinde kanalı dinleyenlere; yanıt beklemez
             _ = _relay.ToChannelAsync(message.ChannelId, "ReceiveMessage", dto)

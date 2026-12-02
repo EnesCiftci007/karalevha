@@ -36,7 +36,7 @@ namespace Karalevha.API.Controllers
             var channel = await db.ObaChannels.Include(c => c.Oba).FirstOrDefaultAsync(c => c.Id == channelId && c.Type == type);
             if (channel?.Oba == null) return new Access(null, false, false, false);
             var (read, write) = await access.ChannelAsync(channel, UserId);
-            var manage = read && (ObaAccess.CanManage(channel, UserId) || current.IsAdmin(User));
+            var manage = read && (current.IsAdmin(User) || await access.CanManageAsync(channel, UserId));
             return new Access(channel, read, write, manage);
         }
 

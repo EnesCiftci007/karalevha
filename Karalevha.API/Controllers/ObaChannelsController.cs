@@ -35,14 +35,15 @@ namespace Karalevha.API.Controllers
 
         private int? UserId => CurrentUser.IdOf(User);
 
-        private static object ToDto(ObaChannel c, int? userId) => new
+        /// <summary>manageAll: kişinin "Kanalları yönet" rolü var (her kanalı yönetir)</summary>
+        private static object ToDto(ObaChannel c, int? userId, bool manageAll = false) => new
         {
             c.Id,
             c.Name,
             c.Type,
             c.Category,
             c.IsPrivate,
-            CanManage = ObaAccess.CanManage(c, userId),
+            CanManage = manageAll || ObaAccess.CanManage(c, userId),
         };
 
         // GET: api/obachannels/{obaId}
@@ -67,8 +68,9 @@ namespace Karalevha.API.Controllers
                 .OrderBy(c => c.CreatedAt).ThenBy(c => c.Id)
                 .ToListAsync();
             foreach (var c in channels) c.Oba = oba;
+            var manageAll = (await _access.PermsAsync(oba, userId)).ManageChannels;
 
-            return Ok(channels.Select(c => ToDto(c, userId)));
+            return Ok(channels.Select(c => ToDto(c, userId, manageAll)));
         }
 
         // GET: api/obachannels/{obaId}/kisiler
@@ -230,7 +232,7 @@ namespace Karalevha.API.Controllers
                 channel.Name,
                 channel.Category,
                 channel.IsPrivate,
-                CanManage = ObaAccess.CanManage(channel, userId),
+                CanManage = await _access.CanManageAsync(channel, userId),
                 CreatedBy = createdBy,
                 OwnerId = channel.Oba.OwnerId,
                 CreatedById = channel.CreatedById,
@@ -247,7 +249,7 @@ namespace Karalevha.API.Controllers
             var userId = UserId!.Value;
             var channel = await _context.ObaChannels.Include(c => c.Oba).FirstOrDefaultAsync(c => c.Id == channelId);
             if (channel?.Oba == null) return NotFound(new { message = "Kanal bulunamadı" });
-            if (!ObaAccess.CanManage(channel, userId)) return StatusCode(403, new { message = "Bu kanalı yalnızca açan kişi ya da oba kurucusu düzenleyebilir." });
+            if (!await _access.CanManageAsync(channel, userId)) return StatusCode(403, new { message = "Bu kanalı yalnızca açan kişi, oba kurucusu ya da kanalları yöneten rol düzenleyebilir." });
 
             var (error, name, category) = await Validate(dto, channel.ObaId, channel.Id);
             if (error != null) return BadRequest(new { message = error });
@@ -277,7 +279,7 @@ namespace Karalevha.API.Controllers
             await _context.SaveChangesAsync();
             // Gizlendi ya da kişi listesinden çıkarılan varsa açık bağlantıları gruptan çıkar
             await _guard.RecheckChannelsAsync(new[] { channelId });
-            return Ok(ToDto(channel, userId));
+            return Ok(ToDto(channel, userId, await _access.CanManageAsync(channel, userId)));
         }
 
         // DELETE: api/obachannels/kanal/{channelId}
@@ -288,7 +290,7 @@ namespace Karalevha.API.Controllers
         {
             var channel = await _context.ObaChannels.Include(c => c.Oba).FirstOrDefaultAsync(c => c.Id == channelId);
             if (channel?.Oba == null) return NotFound(new { message = "Kanal bulunamadı" });
-            if (!ObaAccess.CanManage(channel, UserId)) return StatusCode(403, new { message = "Bu kanalı yalnızca açan kişi ya da oba kurucusu silebilir." });
+            if (!await _access.CanManageAsync(channel, UserId)) return StatusCode(403, new { message = "Bu kanalı yalnızca açan kişi, oba kurucusu ya da kanalları yöneten rol silebilir." });
 
             if (await _context.ObaChannels.CountAsync(c => c.ObaId == channel.ObaId) <= 1)
                 return BadRequest(new { message = "Obanın son kanalı silinemez." });

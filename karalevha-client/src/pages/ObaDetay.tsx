@@ -3,7 +3,7 @@ import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom'
 import * as signalR from '@microsoft/signalr';
 import { api, apiFetch, API_URL, hubOptions } from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import { Hash, Send, ChevronLeft, MessageSquare, Lock, Menu, X, Paperclip, FolderOpen, Trash2, Plus, Pencil, LogOut, Link2, Flag } from 'lucide-react';
+import { Hash, Send, ChevronLeft, MessageSquare, Lock, Menu, X, Paperclip, FolderOpen, Trash2, Plus, Pencil, LogOut, Link2, Flag, Users } from 'lucide-react';
 import { useReport } from '../components/ui/Report';
 import InviteModal from '../components/oba/InviteModal';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
@@ -22,6 +22,7 @@ import { channelIcon } from '../components/oba/channelTypes';
 import DuyuruKanali from '../components/oba/DuyuruKanali';
 import PanoKanali from '../components/oba/PanoKanali';
 import TabloKanali from '../components/oba/TabloKanali';
+import RolesModal, { RoleTag, type ObaRoles } from '../components/oba/RolesModal';
 import { MAX_FILE_SIZE, ObaFile, canPreview, downloadObaFile, formatSize } from '../services/files';
 
 /** Kanal açılınca gelen son mesaj sayısı; daha eskileri "Daha eski mesajlar" ile istenir */
@@ -37,6 +38,9 @@ interface Message {
   user: {
     id: number;
     username: string;
+    avatarUrl?: string | null;
+    /** Obadaki en üst rolü */
+    role?: { name: string; color: string } | null;
   };
   file?: ObaFile | null;
   uploading?: boolean; // sadece istemcide: dosya henüz sunucuya gidiyor
@@ -81,6 +85,9 @@ export default function ObaDetay() {
   const [joining, setJoining] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [showInvite, setShowInvite] = useState(false);
+  const [showRoles, setShowRoles] = useState(false);
+  // "Mesajları yönet" rolü: başkalarının mesajlarını silebilir
+  const [canModerate, setCanModerate] = useState(false);
   const navigate = useNavigate();
   const [toDelete, setToDelete] = useState<Message | null>(null);
   const report = useReport();
@@ -182,6 +189,7 @@ export default function ObaDetay() {
 
   useEffect(() => {
     fetchChannels();
+    void loadMyPerms();
   }, [id, user?.id]);
 
   // Başlıkta göstermek için obanın adı ve kişinin üyeliği (liste herkese açık)
@@ -275,6 +283,17 @@ export default function ObaDetay() {
 
 
   const fetchChannelsRef = useRef<() => void>(() => {});
+  const loadMyPerms = async () => {
+    if (!id || !user) return setCanModerate(false);
+    try {
+      const d = await api<ObaRoles>(`/api/obaroller/${id}`);
+      const mine = d.members.find((m) => m.userId === user.id);
+      setCanModerate(!!mine && d.roles.some((r) => r.manageMessages && mine.roleIds.includes(r.id)));
+    } catch {
+      setCanModerate(false);
+    }
+  };
+
   const fetchChannels = async (selectId?: number) => {
     try {
       const res = await apiFetch(`/api/obachannels/${id}`);
@@ -553,10 +572,16 @@ export default function ObaDetay() {
           </Link>
           <h1 className="flex-1 min-w-0 text-sm font-semibold text-tebesir truncate">{obaName ?? 'Oba'}</h1>
           {isMember && user && user.username !== obaOwner && (
-            <ItemMenu label="Oba seçenekleri" actions={[{ label: 'Obadan ayrıl', icon: LogOut, danger: true, onSelect: () => setConfirmLeave(true) }]} />
+            <ItemMenu label="Oba seçenekleri" actions={[
+              { label: 'Roller ve üyeler', icon: Users, onSelect: () => setShowRoles(true) },
+              { label: 'Obadan ayrıl', icon: LogOut, danger: true, onSelect: () => setConfirmLeave(true) },
+            ]} />
           )}
           {user && obaOwner && user.username === obaOwner && (
-            <ItemMenu label="Oba seçenekleri" actions={[{ label: 'Davet bağlantısı', icon: Link2, onSelect: () => setShowInvite(true) }]} />
+            <ItemMenu label="Oba seçenekleri" actions={[
+              { label: 'Davet bağlantısı', icon: Link2, onSelect: () => setShowInvite(true) },
+              { label: 'Roller ve üyeler', icon: Users, onSelect: () => setShowRoles(true) },
+            ]} />
           )}
           <button onClick={() => setIsSidebarOpen(false)} className="md:hidden p-1.5 rounded-md text-tebesir-silik hover:text-tebesir" aria-label="Kanal listesini kapat">
             <X className="w-4 h-4" />
@@ -735,7 +760,7 @@ export default function ObaDetay() {
             <ol className="space-y-0.5">
               {messages.map((msg, idx) => {
                 const first = startsGroup(idx);
-                const canDelete = !!user && msg.id > 0 && (user.id === msg.user.id || user.username === obaOwner || !!user.isAdmin);
+                const canDelete = !!user && msg.id > 0 && (user.id === msg.user.id || user.username === obaOwner || !!user.isAdmin || canModerate);
                 return (
                   <li key={msg.id} className={`group relative flex gap-3 px-2 py-1 rounded-md hover:bg-levha-yuzey/50 ${first && idx > 0 ? 'mt-3' : ''}`}>
                     <span className="absolute right-2 top-1 flex items-center gap-0.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
@@ -763,7 +788,7 @@ export default function ObaDetay() {
                     </span>
                     <div className="w-8 shrink-0">
                       {first ? (
-                        <Avatar name={msg.user.username} size="sm" />
+                        <Avatar name={msg.user.username} size="sm" photo={msg.user.avatarUrl} />
                       ) : (
                         <time dateTime={msg.createdAt} className="hidden group-hover:block pt-0.5 text-right veri">
                           {new Date(msg.createdAt).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}
@@ -774,6 +799,7 @@ export default function ObaDetay() {
                       {first && (
                         <div className="flex items-baseline gap-2">
                           <UserLink username={msg.user.username} className={`text-sm font-semibold ${user?.id === msg.user.id ? 'text-isaret' : 'text-tebesir'}`} />
+                          {msg.user.role && <RoleTag name={msg.user.role.name} color={msg.user.role.color} />}
                           <time dateTime={msg.createdAt} title={fullDate(msg.createdAt)} className="text-xs text-tebesir-silik">
                             {new Date(msg.createdAt).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}
                           </time>
@@ -933,6 +959,7 @@ export default function ObaDetay() {
       )}
 
       {showInvite && id && <InviteModal obaId={id} onClose={() => setShowInvite(false)} />}
+      {showRoles && id && <RolesModal obaId={id} onClose={() => setShowRoles(false)} onChanged={() => { void fetchChannels(activeChannel?.id); void loadMyPerms(); }} />}
       {confirmLeave && (
         <ConfirmDialog
           title={`${obaName ?? 'Obadan'} ayrılınsın mı?`}
