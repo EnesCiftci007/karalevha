@@ -18,6 +18,10 @@ import Attachment, { FileTypeIcon } from '../components/oba/Attachment';
 import FileViewer from '../components/oba/FileViewer';
 import ItemMenu from '../components/ui/ItemMenu';
 import ChannelFormModal, { categoryLabel, type ChannelDetail, type ChannelSummary } from '../components/oba/ChannelFormModal';
+import { channelIcon } from '../components/oba/channelTypes';
+import DuyuruKanali from '../components/oba/DuyuruKanali';
+import PanoKanali from '../components/oba/PanoKanali';
+import TabloKanali from '../components/oba/TabloKanali';
 import { MAX_FILE_SIZE, ObaFile, canPreview, downloadObaFile, formatSize } from '../services/files';
 
 /** Kanal açılınca gelen son mesaj sayısı; daha eskileri "Daha eski mesajlar" ile istenir */
@@ -579,7 +583,7 @@ export default function ObaDetay() {
               <ul className="space-y-0.5">
                 {list.map((channel) => {
                   const active = activeChannel?.id === channel.id;
-                  const Icon = channel.isPrivate ? Lock : Hash;
+                  const Icon = channelIcon(channel);
                   return (
                     <li key={channel.id}>
                       <button
@@ -626,7 +630,7 @@ export default function ObaDetay() {
         className="flex-1 min-w-0 flex flex-col relative"
         aria-label={`#${activeChannel?.name ?? 'kanal'}`}
         onDragOver={(e) => {
-          if (!user || !e.dataTransfer.types.includes('Files')) return;
+          if (!user || activeChannel?.type !== 'text' || !e.dataTransfer.types.includes('Files')) return;
           e.preventDefault();
           setDragOver(true);
         }}
@@ -634,7 +638,7 @@ export default function ObaDetay() {
           if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOver(false);
         }}
         onDrop={(e) => {
-          if (!user) return;
+          if (!user || activeChannel?.type !== 'text') return;
           e.preventDefault();
           setDragOver(false);
           pickFile(e.dataTransfer.files[0]);
@@ -651,11 +655,15 @@ export default function ObaDetay() {
           <button onClick={() => setIsSidebarOpen(true)} className="md:hidden p-1.5 rounded-md text-tebesir-silik hover:text-tebesir" aria-label="Kanal listesini aç">
             <Menu className="w-4 h-4" />
           </button>
-          {activeChannel?.isPrivate ? (
+          {activeChannel?.isPrivate && activeChannel.type === 'text' ? (
             <Lock className="w-4 h-4 text-tebesir-silik shrink-0" aria-label="Gizli kanal" />
           ) : (
-            <Hash className="w-4 h-4 text-tebesir-silik shrink-0" aria-hidden="true" />
+            (() => {
+              const Icon = activeChannel ? channelIcon(activeChannel) : Hash;
+              return <Icon className="w-4 h-4 text-tebesir-silik shrink-0" aria-hidden="true" />;
+            })()
           )}
+          {activeChannel?.isPrivate && activeChannel.type !== 'text' && <Lock className="w-3.5 h-3.5 text-tebesir-silik shrink-0" aria-label="Gizli kanal" />}
           <h2 className="min-w-0 text-base font-semibold text-tebesir truncate">{activeChannel?.name ?? 'Kanal'}</h2>
           <span className="flex-1 min-w-0 truncate text-xs text-tebesir-silik">
             {channelInfo && (
@@ -674,7 +682,7 @@ export default function ObaDetay() {
               ]}
             />
           )}
-          <button
+          {activeChannel?.type === 'text' && <button
             type="button"
             onClick={() => setShowFiles((v) => !v)}
             aria-pressed={showFiles}
@@ -683,9 +691,26 @@ export default function ObaDetay() {
             <FolderOpen className="w-4 h-4" aria-hidden="true" />
             <span className="hidden sm:inline">Dosyalar</span>
             {sharedFiles.length > 0 && <span className="veri">{sharedFiles.length}</span>}
-          </button>
+          </button>}
         </header>
 
+        {activeChannel && activeChannel.type !== 'text' ? (
+          <>
+            {activeChannel.type === 'duyuru' && <DuyuruKanali key={activeChannel.id} channelId={activeChannel.id} connection={connection} />}
+            {activeChannel.type === 'pano' && <PanoKanali key={activeChannel.id} channelId={activeChannel.id} obaId={id!} connection={connection} />}
+            {activeChannel.type === 'tablo' && <TabloKanali key={activeChannel.id} channelId={activeChannel.id} connection={connection} />}
+            {user && !isMember && activeChannel.type !== 'duyuru' && (
+              <div className="px-3 sm:px-4 pb-3 sm:pb-4 shrink-0">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-levha-cizgi px-4 py-3">
+                  <p className="text-sm text-tebesir-soluk">Okumak serbest. Eklemek ve düzenlemek için obaya katıl.</p>
+                  {sendError && <p className="w-full text-sm text-hata" role="alert">{sendError}</p>}
+                  <button type="button" onClick={joinPublic} disabled={joining} className="btn-ana">{joining ? 'Katılıyor…' : 'Obaya katıl'}</button>
+                </div>
+              </div>
+            )}
+          </>
+        ) : (
+        <>
         {/* Mesajlar */}
         <div ref={messagesBoxRef} className="flex-1 overflow-y-auto px-3 sm:px-4 py-4">
           {accessNotice && (
@@ -888,6 +913,8 @@ export default function ObaDetay() {
               )}
             </div>
           </div>
+        )}
+        </>
         )}
       </section>
 

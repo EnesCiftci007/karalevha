@@ -96,6 +96,8 @@ namespace Karalevha.API.Controllers
             public string? Category { get; set; }
             public bool IsPrivate { get; set; }
             public List<int>? MemberIds { get; set; }
+            /// <summary>Yalnızca açarken: text (sohbet), duyuru, pano, tablo. Sonradan değişmez.</summary>
+            public string? Type { get; set; }
         }
 
         /// <summary>"Çıkmış Sorular" -> "çıkmış-sorular". Harf, rakam, - ve _ kalır.</summary>
@@ -151,7 +153,7 @@ namespace Karalevha.API.Controllers
         }
 
         // POST: api/obachannels/{obaId}
-        // Obanın her üyesi metin kanalı açabilir. Gizli kanalda seçilen kişiler eklenir.
+        // Obanın her üyesi kanal açabilir (sohbet, duyuru, görev panosu ya da tablo). Gizli kanalda seçilen kişiler eklenir.
         [HttpPost("{obaId:int}")]
         [Authorize]
         public async Task<IActionResult> CreateChannel(int obaId, [FromBody] ChannelDto dto)
@@ -166,11 +168,14 @@ namespace Karalevha.API.Controllers
 
             var (error, name, category) = await Validate(dto, obaId, null);
             if (error != null) return BadRequest(new { message = error });
+            var type = string.IsNullOrWhiteSpace(dto.Type) ? ObaChannelTypes.Text : dto.Type.Trim();
+            if (!ObaChannelTypes.All.Contains(type)) return BadRequest(new { message = "Geçersiz kanal türü." });
 
             var channel = new ObaChannel
             {
                 Name = name,
-                Type = "text",
+                Type = type,
+                TableColumns = type == ObaChannelTypes.Table ? ObaChannelTypes.DefaultTableColumns.ToList() : new(),
                 Category = category,
                 ObaId = obaId,
                 Oba = oba,

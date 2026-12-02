@@ -167,6 +167,7 @@ namespace Karalevha.API.Controllers
 
             var access = await ResolveAccess(channelId);
             if (access.Channel == null) return NotFound(new { message = "Kanal bulunamadı" });
+            if (access.Channel.Type != ObaChannelTypes.Text) return BadRequest(new { message = "Bu kanal sohbet kanalı değil." });
             if (!access.CanWrite) return StatusCode(403, new { message = "Bu obaya mesaj gönderme yetkiniz yok." });
 
             var content = dto.Content?.Trim() ?? string.Empty;
@@ -225,6 +226,7 @@ namespace Karalevha.API.Controllers
 
             var access = await ResolveAccess(channelId);
             if (access.Channel == null) return NotFound(new { message = "Kanal bulunamadı" });
+            if (access.Channel.Type != ObaChannelTypes.Text) return BadRequest(new { message = "Bu kanal sohbet kanalı değil." });
             if (!access.CanWrite) return StatusCode(403, new { message = "Bu obaya dosya gönderme yetkiniz yok." });
 
             var storedName = ObaFileStorage.NewStoredName(originalName);

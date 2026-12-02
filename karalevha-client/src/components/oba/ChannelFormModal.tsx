@@ -4,6 +4,7 @@ import { api } from '../../services/api';
 import Modal from '../ui/Modal';
 import Field from '../ui/Field';
 import Avatar from '../ui/Avatar';
+import { CHANNEL_TYPES, type ChannelType } from './channelTypes';
 
 export interface ChannelSummary {
   id: number;
@@ -68,6 +69,7 @@ export default function ChannelFormModal({ obaId, userId, categories, initialCat
   const [category, setCategory] = useState(channel?.category ?? initialCategory ?? categories[0] ?? 'METİN KANALLARI');
   const [newCategory, setNewCategory] = useState('');
   const [isPrivate, setIsPrivate] = useState(channel?.isPrivate ?? false);
+  const [type, setType] = useState<ChannelType>('text');
   const [selected, setSelected] = useState<Set<number>>(() => new Set(channel?.members.map((m) => m.id) ?? []));
   const [people, setPeople] = useState<Person[] | null>(null);
   const [query, setQuery] = useState('');
@@ -117,6 +119,7 @@ export default function ChannelFormModal({ obaId, userId, categories, initialCat
         category: chosenCategory,
         isPrivate,
         memberIds: isPrivate ? [...selected] : [],
+        ...(editing ? {} : { type }),
       });
       const saved = editing
         ? await api<ChannelSummary>(`/api/obachannels/kanal/${channel!.id}`, { method: 'PUT', body })
@@ -137,6 +140,29 @@ export default function ChannelFormModal({ obaId, userId, categories, initialCat
             <input id="kanal-adi" autoFocus value={name} maxLength={60} onChange={(e) => setName(e.target.value)} className="girdi pl-9" />
           </div>
         </Field>
+
+        {!editing && (
+          <fieldset>
+            <legend className="alan-etiketi">Tür</legend>
+            <div className="grid sm:grid-cols-2 gap-2">
+              {CHANNEL_TYPES.map((o) => (
+                <label
+                  key={o.value}
+                  className={`flex gap-3 p-3 rounded border cursor-pointer transition-colors ${
+                    type === o.value ? 'border-isaret bg-levha' : 'border-levha-cizgi hover:border-tebesir-silik'
+                  }`}
+                >
+                  <input type="radio" name="kanal-turu" className="sr-only" checked={type === o.value} onChange={() => setType(o.value)} />
+                  <o.icon className={`w-4 h-4 mt-0.5 shrink-0 ${type === o.value ? 'text-isaret' : 'text-tebesir-silik'}`} aria-hidden="true" />
+                  <span>
+                    <span className="block text-sm font-medium text-tebesir">{o.title}</span>
+                    <span className="block text-xs text-tebesir-silik">{o.text}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
 
         <Field id="kanal-bolum" label="Bölüm">
           <select id="kanal-bolum" value={category} onChange={(e) => setCategory(e.target.value)} className="girdi">

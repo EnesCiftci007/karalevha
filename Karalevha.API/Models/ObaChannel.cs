@@ -14,7 +14,7 @@ namespace Karalevha.API.Models
 
         [Required]
         [MaxLength(20)]
-        public string Type { get; set; } = "text"; // Yalnızca metin kanalı var (ses kanalları kaldırıldı)
+        public string Type { get; set; } = ObaChannelTypes.Text; // text, duyuru, pano, tablo (ObaChannelTypes)
 
         [Required]
         [MaxLength(50)]
@@ -32,5 +32,8 @@ namespace Karalevha.API.Models
 
         /// <summary>Gizli kanalı yalnızca eklenen kişiler, kanalı açan ve oba kurucusu görür.</summary>
         public bool IsPrivate { get; set; } = false;
+
+        /// <summary>Tablo kanalının sütun başlıkları (diğer türlerde boş)</summary>
+        public List<string> TableColumns { get; set; } = new();
     }
 }

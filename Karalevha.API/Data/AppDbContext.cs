@@ -32,6 +32,9 @@ namespace Karalevha.API.Data
         public DbSet<Report> Reports { get; set; }
         public DbSet<ProjectMember> ProjectMembers { get; set; }
         public DbSet<FileVersion> FileVersions { get; set; }
+        public DbSet<ObaAnnouncement> ObaAnnouncements { get; set; }
+        public DbSet<ObaBoardCard> ObaBoardCards { get; set; }
+        public DbSet<ObaTableRow> ObaTableRows { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -106,6 +109,20 @@ namespace Karalevha.API.Data
             modelBuilder.Entity<Notification>().HasIndex(n => new { n.UserId, n.IsRead, n.CreatedAt });
             modelBuilder.Entity<Notification>().HasOne(n => n.Actor).WithMany().HasForeignKey(n => n.ActorId).OnDelete(DeleteBehavior.SetNull);
             modelBuilder.Entity<Notification>().HasOne(n => n.User).WithMany().HasForeignKey(n => n.UserId).OnDelete(DeleteBehavior.Cascade);
+
+            // Kanal türleri (duyuru, görev panosu, tablo): kanal silinince içerikleri de gider. Hesap silinince
+            // duyuruları silinir (AccountDeletion), ortak panodaki kartlar ve tablo satırları ekipte kalır.
+            modelBuilder.Entity<ObaChannel>().Property(c => c.TableColumns).HasDefaultValueSql("'{}'::text[]");
+            modelBuilder.Entity<ObaAnnouncement>().HasIndex(a => new { a.ChannelId, a.IsPinned, a.CreatedAt });
+            modelBuilder.Entity<ObaAnnouncement>().HasOne(a => a.Channel).WithMany().OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<ObaAnnouncement>().HasOne(a => a.User).WithMany().OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<ObaBoardCard>().HasIndex(c => new { c.ChannelId, c.Column, c.Position });
+            modelBuilder.Entity<ObaBoardCard>().HasOne(c => c.Channel).WithMany().OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<ObaBoardCard>().HasOne(c => c.Assignee).WithMany().HasForeignKey(c => c.AssigneeId).OnDelete(DeleteBehavior.SetNull);
+            modelBuilder.Entity<ObaBoardCard>().HasOne(c => c.CreatedBy).WithMany().HasForeignKey(c => c.CreatedById).OnDelete(DeleteBehavior.SetNull);
+            modelBuilder.Entity<ObaTableRow>().HasIndex(r => new { r.ChannelId, r.Position });
+            modelBuilder.Entity<ObaTableRow>().HasOne(r => r.Channel).WithMany().OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<ObaTableRow>().HasOne(r => r.UpdatedBy).WithMany().HasForeignKey(r => r.UpdatedById).OnDelete(DeleteBehavior.SetNull);
         }
     }
 }
