@@ -203,6 +203,46 @@ namespace Karalevha.API.Migrations
                     b.ToTable("EventAttendees");
                 });
 
+            modelBuilder.Entity("Karalevha.API.Models.Filament", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ColorHex")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)");
+
+                    b.Property<string>("ColorName")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("Density")
+                        .HasColumnType("numeric(4,2)");
+
+                    b.Property<bool>("InStock")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Material")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<decimal>("PricePerGram")
+                        .HasColumnType("numeric(8,2)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Filaments");
+                });
+
             modelBuilder.Entity("Karalevha.API.Models.FileVersion", b =>
                 {
                     b.Property<int>("Id")
@@ -301,6 +341,19 @@ namespace Karalevha.API.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<decimal?>("EstimatedGrams")
+                        .HasColumnType("numeric(10,1)");
+
+                    b.Property<decimal?>("EstimatedPrice")
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<int?>("FilamentId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("FilamentLabel")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
                     b.Property<string>("FileName")
                         .IsRequired()
                         .HasMaxLength(255)
@@ -308,6 +361,9 @@ namespace Karalevha.API.Migrations
 
                     b.Property<long>("FileSize")
                         .HasColumnType("bigint");
+
+                    b.Property<int?>("Infill")
+                        .HasColumnType("integer");
 
                     b.Property<string>("Material")
                         .IsRequired()
@@ -356,7 +412,12 @@ namespace Karalevha.API.Migrations
                     b.Property<int>("UserId")
                         .HasColumnType("integer");
 
+                    b.Property<double?>("VolumeCm3")
+                        .HasColumnType("double precision");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("FilamentId");
 
                     b.HasIndex("ProjectId");
 
@@ -1410,6 +1471,11 @@ namespace Karalevha.API.Migrations
 
             modelBuilder.Entity("Karalevha.API.Models.MarketOrder", b =>
                 {
+                    b.HasOne("Karalevha.API.Models.Filament", "Filament")
+                        .WithMany()
+                        .HasForeignKey("FilamentId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Karalevha.API.Models.Project", "Project")
                         .WithMany()
                         .HasForeignKey("ProjectId")
@@ -1420,6 +1486,8 @@ namespace Karalevha.API.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Filament");
 
                     b.Navigation("Project");
 

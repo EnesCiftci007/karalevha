@@ -65,6 +65,28 @@ namespace Karalevha.API.Models
         [MaxLength(1000)]
         public string? StaffNote { get; set; }
 
+        // 3B baskı tahmini (STL dosyası ve filament seçildiyse). Kesin fiyat yine yöneticinin verdiği Price.
+        public int? FilamentId { get; set; }
+        [ForeignKey("FilamentId")]
+        public Filament? Filament { get; set; }
+
+        /// <summary>Seçilen filamentin o anki adı, ör. "PLA · Kırmızı"; filament silinse de siparişte kalır</summary>
+        [MaxLength(80)]
+        public string? FilamentLabel { get; set; }
+
+        /// <summary>Doluluk oranı (%)</summary>
+        public int? Infill { get; set; }
+
+        /// <summary>STL'den hesaplanan hacim (cm³) ve dış ölçüler</summary>
+        public double? VolumeCm3 { get; set; }
+
+        [Column(TypeName = "numeric(10,1)")]
+        public decimal? EstimatedGrams { get; set; }
+
+        /// <summary>Adetle birlikte tahmini fiyat (TL)</summary>
+        [Column(TypeName = "numeric(10,2)")]
+        public decimal? EstimatedPrice { get; set; }
+
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     }
@@ -115,7 +137,7 @@ namespace Karalevha.API.Models
                 "FDM yazıcılarla prototip ve son kullanım parçası.",
                 new[] { "PLA", "PETG", "ABS", "TPU (esnek)" },
                 new[] { ".stl", ".3mf", ".obj", ".step", ".stp", ".zip" },
-                "Doluluk ve renk tercihini nota yaz."),
+                "STL gönderirsen ölçüleri ve tahmini fiyatı hemen görünür; rengi ve doluluğu formda seç."),
             new("pcb", "Devre kartı (PCB)",
                 "Tek ya da çift katlı kart üretimi ve isteğe bağlı lehimleme.",
                 new[] { "FR4 tek katlı", "FR4 çift katlı" },

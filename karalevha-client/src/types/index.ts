@@ -144,6 +144,23 @@ export interface MarketOrder {
   updatedAt: string;
   userId: number;
   username: string;
+  /** 3B baskı: seçilen filament (o anki adıyla), doluluk ve STL'den tahmin */
+  filamentId?: number | null;
+  filamentLabel?: string | null;
+  infill?: number | null;
+  volumeCm3?: number | null;
+  estimatedGrams?: number | null;
+  estimatedPrice?: number | null;
+}
+
+export interface Filament {
+  id: number;
+  material: string;
+  colorName: string;
+  colorHex: string;
+  density: number;
+  pricePerGram: number;
+  inStock: boolean;
 }
 
 export interface Equipment {

@@ -39,6 +39,7 @@ namespace Karalevha.API.Data
         public DbSet<PostPoll> PostPolls { get; set; }
         public DbSet<PollVote> PollVotes { get; set; }
         public DbSet<PostBookmark> PostBookmarks { get; set; }
+        public DbSet<Filament> Filaments { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -99,6 +100,8 @@ namespace Karalevha.API.Data
             modelBuilder.Entity<UserFollow>().HasIndex(f => f.FollowingId);
             modelBuilder.Entity<UserFollow>().HasOne(f => f.Follower).WithMany().HasForeignKey(f => f.FollowerId).OnDelete(DeleteBehavior.Cascade);
             modelBuilder.Entity<UserFollow>().HasOne(f => f.Following).WithMany().HasForeignKey(f => f.FollowingId).OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<MarketOrder>().HasOne(o => o.Filament).WithMany().HasForeignKey(o => o.FilamentId).OnDelete(DeleteBehavior.SetNull);
 
             modelBuilder.Entity<User>().Property(u => u.Role).HasDefaultValue(Roles.User);
             // Kulübün en fazla bir Owner'ı olabilir: eşzamanlı kurulum ya da devir iki Owner üretemez

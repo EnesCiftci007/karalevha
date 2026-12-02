@@ -13,6 +13,8 @@ import Field from '../components/ui/Field';
 import Modal from '../components/ui/Modal';
 import PageHeader from '../components/ui/PageHeader';
 import Skeleton from '../components/ui/Skeleton';
+import PrintOptions from '../components/market/PrintOptions';
+import FilamentStock from '../components/market/FilamentStock';
 
 const MAX_UPLOAD = 50 * 1024 * 1024; // Backend sınırıyla aynı
 
@@ -67,7 +69,7 @@ function Stepper({ status }: { status: MarketStatus }) {
 function OrderMeta({ order }: { order: MarketOrder }) {
   return (
     <p className="text-xs text-tebesir-silik">
-      {order.material} · {order.quantity} adet{order.dimensions ? ` · ${order.dimensions}` : ''} ·{' '}
+      {order.filamentLabel ?? order.material} · {order.quantity} adet{order.infill != null ? ` · %${order.infill} doluluk` : ''}{order.dimensions ? ` · ${order.dimensions}` : ''} ·{' '}
       <time dateTime={order.createdAt} title={fullDate(order.createdAt)}>{timeAgo(order.createdAt)}</time>
       {order.sourceLabel && (
         <>
@@ -77,6 +79,12 @@ function OrderMeta({ order }: { order: MarketOrder }) {
           ) : (
             <span>Proje: {order.sourceLabel}</span>
           )}
+        </>
+      )}
+      {order.estimatedPrice != null && (
+        <>
+          {' · '}
+          <span title={`STL'den tahmin: ${order.estimatedGrams} g filament. Kesin fiyatı atölye verir.`}>tahmini {money(order.estimatedPrice)}</span>
         </>
       )}
     </p>
@@ -133,6 +141,8 @@ function OrderModal({ choices, initial, source, onClose, onCreated }: OrderModal
   const [dimensions, setDimensions] = useState('');
   const [note, setNote] = useState('');
   const [file, setFile] = useState<File | null>(null);
+  const [filamentId, setFilamentId] = useState<number | null>(null);
+  const [infill, setInfill] = useState(20);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [dragOver, setDragOver] = useState(false);
@@ -152,6 +162,7 @@ function OrderModal({ choices, initial, source, onClose, onCreated }: OrderModal
     if (!next) return;
     setService(next);
     setMaterial(next.materials[0]);
+    setFilamentId(null);
     setError('');
   };
 
@@ -169,6 +180,10 @@ function OrderModal({ choices, initial, source, onClose, onCreated }: OrderModal
     form.append('quantity', String(qty));
     if (dimensions.trim()) form.append('dimensions', dimensions.trim());
     if (note.trim()) form.append('note', note.trim());
+    if (service.id === 'baski') {
+      if (filamentId != null) form.append('filamentId', String(filamentId));
+      form.append('infill', String(infill));
+    }
     if (fromProject) {
       form.append('sourceType', source.type);
       form.append('sourceId', String(source.id));
@@ -230,7 +245,7 @@ function OrderModal({ choices, initial, source, onClose, onCreated }: OrderModal
         )}
         <div className="grid grid-cols-[1fr_6rem] gap-3">
           <Field id="m-malzeme" label="Malzeme">
-            <select id="m-malzeme" value={material} onChange={(e) => setMaterial(e.target.value)} className="girdi">
+            <select id="m-malzeme" value={material} onChange={(e) => { setMaterial(e.target.value); setFilamentId(null); }} className="girdi">
               {service.materials.map((m) => <option key={m}>{m}</option>)}
             </select>
           </Field>
@@ -247,7 +262,18 @@ function OrderModal({ choices, initial, source, onClose, onCreated }: OrderModal
             />
           </Field>
         </div>
-        <Field id="m-olcu" label="Ölçüler" note="isteğe bağlı">
+        {service.id === 'baski' && (
+          <PrintOptions
+            material={material}
+            file={fromProject ? null : file}
+            quantity={Math.max(1, Math.min(100, parseInt(quantity, 10) || 1))}
+            filamentId={filamentId}
+            infill={infill}
+            onFilament={setFilamentId}
+            onInfill={setInfill}
+          />
+        )}
+        <Field id="m-olcu" label="Ölçüler" note={service.id === 'baski' ? "isteğe bağlı; STL'de kendiliğinden" : 'isteğe bağlı'}>
           <input id="m-olcu" value={dimensions} onChange={(e) => setDimensions(e.target.value)} maxLength={100} placeholder="Ör. 120 x 80 x 3 mm" className="girdi" />
         </Field>
         <Field id="m-not" label="Not" note="isteğe bağlı">
@@ -323,7 +349,7 @@ function StaffRow({ order, onSaved }: { order: MarketOrder; onSaved: (o: MarketO
 
 /* ---------------- Sayfa ---------------- */
 
-type Tab = 'hizmetler' | 'siparislerim' | 'gelen';
+type Tab = 'hizmetler' | 'siparislerim' | 'gelen' | 'filament';
 
 export default function Market() {
   const { user } = useAuth();
@@ -338,7 +364,7 @@ export default function Market() {
   const [actionError, setActionError] = useState('');
 
   const askedTab = params.get('sekme') as Tab | null;
-  const tab: Tab = askedTab === 'siparislerim' && user ? 'siparislerim' : askedTab === 'gelen' && user?.isAdmin ? 'gelen' : 'hizmetler';
+  const tab: Tab = askedTab === 'siparislerim' && user ? 'siparislerim' : askedTab === 'gelen' && user?.isAdmin ? 'gelen' : askedTab === 'filament' && user?.isAdmin ? 'filament' : 'hizmetler';
   const setTab = (t: Tab) => setParams((p) => { const n = new URLSearchParams(p); n.set('sekme', t); n.delete('hizmet'); return n; }, { replace: true });
 
   useEffect(() => {
@@ -424,7 +450,7 @@ export default function Market() {
   const tabs: { id: Tab; label: string; count?: number }[] = [
     { id: 'hizmetler', label: 'Hizmetler' },
     ...(user ? [{ id: 'siparislerim' as Tab, label: 'Siparişlerim', count: openCount }] : []),
-    ...(user?.isAdmin ? [{ id: 'gelen' as Tab, label: 'Gelen siparişler', count: pendingCount }] : []),
+    ...(user?.isAdmin ? [{ id: 'gelen' as Tab, label: 'Gelen siparişler', count: pendingCount }, { id: 'filament' as Tab, label: 'Filament stoğu' }] : []),
   ];
 
   return (
@@ -523,6 +549,8 @@ export default function Market() {
           </>
         )
       )}
+
+      {tab === 'filament' && user?.isAdmin && <FilamentStock />}
 
       {tab === 'gelen' && (
         <>

@@ -49,6 +49,12 @@ namespace Karalevha.API.Controllers
             StatusLabel = MarketStatus.Label(o.Status),
             o.Price,
             o.StaffNote,
+            o.FilamentId,
+            o.FilamentLabel,
+            o.Infill,
+            o.VolumeCm3,
+            o.EstimatedGrams,
+            o.EstimatedPrice,
             o.CreatedAt,
             o.UpdatedAt,
             o.UserId,
@@ -96,6 +102,37 @@ namespace Karalevha.API.Controllers
             return Ok(new { source.FileName, source.ProjectId, source.ProjectTitle, Services = ServicesFor(source.FileName) });
         }
 
+        public sealed record Estimate(double VolumeCm3, double SizeX, double SizeY, double SizeZ, int Triangles,
+            double? Grams, decimal? Price);
+
+        /// <summary>STL'den hacim ve ölçü; filament ve doluluk verildiyse tahmini gram ve fiyat (adetle)</summary>
+        private static Estimate? EstimateFrom(Stream stl, Filament? filament, int infill, int quantity)
+        {
+            var r = StlAnalyzer.Analyze(stl);
+            if (r == null) return null;
+            double? grams = filament == null ? null : StlAnalyzer.EstimateGrams(r.VolumeCm3, (double)filament.Density, infill);
+            decimal? price = grams == null ? null : Math.Round((decimal)grams.Value * filament!.PricePerGram * quantity, 2);
+            return new Estimate(r.VolumeCm3, r.SizeX, r.SizeY, r.SizeZ, r.Triangles, grams, price);
+        }
+
+        // POST: api/market/stl-analiz   (multipart: file, filamentId?, infill?, quantity?)
+        // Sipariş vermeden önce: modelin hacmi, ölçüleri ve tahmini fiyatı
+        [HttpPost("stl-analiz")]
+        [Authorize]
+        [EnableRateLimiting("PartUploadLimiter")]
+        [RequestSizeLimit(MaxFileSize + 1_000_000)]
+        [RequestFormLimits(MultipartBodyLengthLimit = MaxFileSize + 1_000_000)]
+        public async Task<IActionResult> AnalyzeStl(IFormFile? file, [FromForm] int? filamentId, [FromForm] int infill = 20, [FromForm] int quantity = 1)
+        {
+            if (file == null || file.Length == 0 || file.Length > MaxFileSize) return BadRequest(new { message = "STL dosyası boş olamaz ve en fazla 50 MB olabilir." });
+            if (!Path.GetExtension(file.FileName).Equals(".stl", StringComparison.OrdinalIgnoreCase)) return BadRequest(new { message = "Yalnızca STL dosyası ölçülebilir." });
+            if (infill is < 0 or > 100 || quantity is < 1 or > 100) return BadRequest(new { message = "Doluluk %0-100, adet 1-100 olmalı." });
+            var filament = filamentId == null ? null : await _context.Filaments.AsNoTracking().FirstOrDefaultAsync(f => f.Id == filamentId);
+            await using var stream = file.OpenReadStream();
+            var estimate = EstimateFrom(stream, filament, infill, quantity);
+            return estimate == null ? BadRequest(new { message = "STL dosyası okunamadı." }) : Ok(estimate);
+        }
+
         // GET: api/market/hizmetler
         [HttpGet("hizmetler")]
         public IActionResult GetServices() =>
@@ -109,12 +146,22 @@ namespace Karalevha.API.Controllers
         [RequestFormLimits(MultipartBodyLengthLimit = MaxFileSize + 1_000_000)]
         public async Task<IActionResult> CreateOrder([FromForm] string service, [FromForm] string material, [FromForm] int quantity,
             [FromForm] string? dimensions, [FromForm] string? note, IFormFile? file,
-            [FromForm] string? sourceType, [FromForm] int? sourceId)
+            [FromForm] string? sourceType, [FromForm] int? sourceId, [FromForm] int? filamentId, [FromForm] int? infill)
         {
             var def = MarketCatalog.Find(service ?? string.Empty);
             if (def == null) return BadRequest(new { message = "Geçersiz hizmet." });
             if (!def.Materials.Contains(material)) return BadRequest(new { message = "Bu hizmet için geçersiz malzeme." });
             if (quantity < 1 || quantity > 100) return BadRequest(new { message = "Adet 1 ile 100 arasında olmalı." });
+            // 3B baskıda filament ve doluluk seçilebilir; filament seçilen malzemeden ve stokta olmalı
+            Filament? filament = null;
+            if (filamentId != null)
+            {
+                if (def.Id != "baski") return BadRequest(new { message = "Filament yalnızca 3B baskıda seçilir." });
+                filament = await _context.Filaments.AsNoTracking().FirstOrDefaultAsync(f => f.Id == filamentId && f.InStock);
+                if (filament == null) return BadRequest(new { message = "Seçilen filament stokta yok." });
+                if (filament.Material != material) return BadRequest(new { message = "Filament seçilen malzemeden olmalı." });
+            }
+            if (infill is < 0 or > 100) return BadRequest(new { message = "Doluluk %0-100 olmalı." });
             dimensions = string.IsNullOrWhiteSpace(dimensions) ? null : dimensions.Trim();
             if (dimensions?.Length > 100) return BadRequest(new { message = "Ölçü en fazla 100 karakter olabilir." });
             note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
@@ -149,9 +196,28 @@ namespace Karalevha.API.Controllers
                 size = copied.Value;
             }
 
+            // STL ise hacim ve (filament seçildiyse) tahmini fiyat: kayıtlı kopyadan okunur
+            Estimate? estimate = null;
+            if (def.Id == "baski" && extension == ".stl")
+            {
+                var saved = await _store.OpenAsync($"market/{stored}", HttpContext.RequestAborted);
+                if (saved != null)
+                    await using (saved.Content)
+                        estimate = EstimateFrom(saved.Content, filament, infill ?? 20, quantity);
+            }
+            // Ölçü yazılmadıysa STL'deki dış ölçüler
+            if (dimensions == null && estimate != null)
+                dimensions = string.Create(System.Globalization.CultureInfo.GetCultureInfo("tr-TR"), $"{estimate.SizeX:0.#} x {estimate.SizeY:0.#} x {estimate.SizeZ:0.#} mm");
+
             var userId = CurrentUser.IdOf(User)!.Value;
             var order = new MarketOrder
             {
+                FilamentId = filament?.Id,
+                FilamentLabel = filament == null ? null : $"{filament.Material} · {filament.ColorName}",
+                Infill = def.Id == "baski" ? infill ?? 20 : null,
+                VolumeCm3 = estimate?.VolumeCm3,
+                EstimatedGrams = estimate?.Grams is { } g ? (decimal)g : null,
+                EstimatedPrice = estimate?.Price,
                 UserId = userId,
                 Service = def.Id,
                 Material = material,
