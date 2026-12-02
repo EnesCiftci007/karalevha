@@ -7,14 +7,16 @@ import { fullDate } from '../../utils/time';
 
 /**
  * Sayfa iskeleti. Çoğu sayfa ortadaki içerik genişliğinde (max-w-sayfa) durur. İki istisna:
- * - Oba sohbeti (/e-oba/:id) bir uygulama gibi üst menünün altındaki alanın tamamını kaplar; footer yok,
+ * - Oba sohbeti (/e-oba/:id) ve mesajlar (/mesajlar) bir uygulama gibi üst menünün altındaki alanın tamamını kaplar; footer yok,
  *   sayfa kaymaz, yalnızca içindeki bölmeler kayar.
  * - Proje (/projeler/:id) kod görüntüleyiciye yer açmak için daha geniş.
  */
 export default function MainLayout() {
   const { user } = useAuth();
   const bannedUntil = user?.bannedUntil && new Date(user.bannedUntil) > new Date() ? user.bannedUntil : null;
-  const fullScreen = useMatch('/e-oba/:id') !== null;
+  const obaPage = useMatch('/e-oba/:id') !== null;
+  const messagesPage = useMatch('/mesajlar/*') !== null;
+  const fullScreen = obaPage || messagesPage;
   const wide = useMatch('/projeler/:id') !== null;
   // Ana sayfa tek ekrana sığacak şekilde ölçülü: altta daha az boşluk
   const home = useMatch('/') !== null;
@@ -38,6 +40,7 @@ export default function MainLayout() {
       [/^\/atolye/, 'Atölye · KaraLevha'],
       [/^\/etkinlikler/, 'Etkinlikler · KaraLevha'],
       [/^\/ara/, 'Arama · KaraLevha'],
+      [/^\/mesajlar/, 'Mesajlar · KaraLevha'],
       [/^\/yonetim/, 'Yönetim · KaraLevha'],
       [/^\/gizlilik/, 'Gizlilik ve KVKK · KaraLevha'],
       [/^\/kurulum/, 'Kurulum · KaraLevha'],

@@ -18,7 +18,7 @@ namespace Karalevha.API.Controllers
     [Authorize]
     public class ReportsController : ControllerBase
     {
-        public static readonly string[] TargetTypes = { "project", "model", "post", "comment", "obamessage", "user" };
+        public static readonly string[] TargetTypes = { "project", "model", "post", "comment", "obamessage", "user", "dm" };
         public static readonly string[] Reasons = { "spam", "uygunsuz", "taciz", "telif", "diger" };
 
         private readonly AppDbContext _context;
@@ -69,6 +69,10 @@ namespace Karalevha.API.Controllers
                     return message == null ? null : new Target(message.UserId, message.Username,
                         Clip(string.IsNullOrWhiteSpace(message.Content) ? message.FileName : message.Content),
                         $"/e-oba/{message.ObaId}?kanal={message.ChannelId}");
+                case "dm":
+                    var dm = await _context.DirectMessages.AsNoTracking().Where(m => m.Id == id)
+                        .Select(m => new { m.SenderId, m.Sender!.Username, m.Content }).FirstOrDefaultAsync();
+                    return dm == null ? null : new Target(dm.SenderId, dm.Username, Clip(dm.Content), "/mesajlar");
                 case "user":
                     return await _context.Users.AsNoTracking().Where(u => u.Id == id)
                         .Select(u => new Target(u.Id, u.Username, u.Username, "/u/" + u.Username)).FirstOrDefaultAsync();
@@ -110,6 +114,10 @@ namespace Karalevha.API.Controllers
                 var (canRead, _) = await _obaAccess.ChannelAsync(channel, me);
                 if (!canRead) return NotFound(new { message = "İçerik bulunamadı; kaldırılmış olabilir." });
             }
+
+            // Özel mesajı yalnızca alıcısı bildirebilir (başkasının konuşması görünmez)
+            if (dto.TargetType == "dm" && !await _context.DirectMessages.AnyAsync(m => m.Id == dto.TargetId && m.RecipientId == me))
+                return NotFound(new { message = "İçerik bulunamadı; kaldırılmış olabilir." });
 
             var target = await Describe(dto.TargetType, dto.TargetId);
             if (target == null) return NotFound(new { message = "İçerik bulunamadı; kaldırılmış olabilir." });

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Box, Flag, FolderGit2, MessagesSquare, Pencil, UserRound } from 'lucide-react';
+import { Box, Flag, FolderGit2, MessageCircle, MessagesSquare, Pencil, UserRound } from 'lucide-react';
 import { useReport } from '../components/ui/Report';
 import AccountPanel from '../components/profil/AccountPanel';
 import { api, API_URL } from '../services/api';
@@ -97,7 +97,12 @@ export default function Profil() {
               <Pencil className="w-4 h-4" aria-hidden="true" /> Profili düzenle
             </button>
           ) : user ? (
-            <FollowButton username={profile.username} following={profile.isFollowing} onChange={(isFollowing, followerCount) => patch({ isFollowing, followerCount })} />
+            <>
+              <Link to={`/mesajlar/${encodeURIComponent(profile.username)}`} className="btn-ikincil">
+                <MessageCircle className="w-4 h-4" aria-hidden="true" /> Mesaj gönder
+              </Link>
+              <FollowButton username={profile.username} following={profile.isFollowing} onChange={(isFollowing, followerCount) => patch({ isFollowing, followerCount })} />
+            </>
           ) : null}
         </div>
       </header>

@@ -35,6 +35,7 @@ namespace Karalevha.API.Data
         public DbSet<ObaAnnouncement> ObaAnnouncements { get; set; }
         public DbSet<ObaBoardCard> ObaBoardCards { get; set; }
         public DbSet<ObaTableRow> ObaTableRows { get; set; }
+        public DbSet<DirectMessage> DirectMessages { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -122,6 +123,11 @@ namespace Karalevha.API.Data
             modelBuilder.Entity<ObaBoardCard>().HasOne(c => c.CreatedBy).WithMany().HasForeignKey(c => c.CreatedById).OnDelete(DeleteBehavior.SetNull);
             modelBuilder.Entity<ObaTableRow>().HasIndex(r => new { r.ChannelId, r.Position });
             modelBuilder.Entity<ObaTableRow>().HasOne(r => r.Channel).WithMany().OnDelete(DeleteBehavior.Cascade);
+            // Özel mesajlar: iki taraftan biri hesabını silerse konuşma da silinir (KVKK)
+            modelBuilder.Entity<DirectMessage>().HasIndex(m => new { m.SenderId, m.RecipientId, m.Id });
+            modelBuilder.Entity<DirectMessage>().HasIndex(m => new { m.RecipientId, m.ReadAt });
+            modelBuilder.Entity<DirectMessage>().HasOne(m => m.Sender).WithMany().HasForeignKey(m => m.SenderId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<DirectMessage>().HasOne(m => m.Recipient).WithMany().HasForeignKey(m => m.RecipientId).OnDelete(DeleteBehavior.Cascade);
             modelBuilder.Entity<ObaTableRow>().HasOne(r => r.UpdatedBy).WithMany().HasForeignKey(r => r.UpdatedById).OnDelete(DeleteBehavior.SetNull);
         }
     }

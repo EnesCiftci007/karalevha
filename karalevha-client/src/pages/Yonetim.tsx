@@ -39,6 +39,7 @@ const REMOVE: Record<Exclude<ReportTarget, 'user'>, (id: number) => string> = {
   post: (id) => `/api/posts/${id}`,
   comment: (id) => `/api/yorum/${id}`,
   obamessage: (id) => `/api/obamessages/message/${id}`,
+  dm: (id) => `/api/mesajlar/mesaj/${id}`,
 };
 
 const BAN_OPTIONS = [

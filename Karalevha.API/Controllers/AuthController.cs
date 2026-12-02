@@ -402,6 +402,9 @@ namespace Karalevha.API.Controllers
                     .Select(x => new { x.Id, x.ChannelId, x.Title, x.Content, x.CreatedAt }).Take(cap).ToListAsync(),
                 gorevKartlari = await _context.ObaBoardCards.AsNoTracking().Where(x => x.CreatedById == id || x.AssigneeId == id)
                     .Select(x => new { x.Id, x.ChannelId, x.Title, x.Description, x.Column, Sorumlu = x.AssigneeId == id, x.CreatedAt }).Take(cap).ToListAsync(),
+                ozelMesajlar = await _context.DirectMessages.AsNoTracking().Where(m => m.SenderId == id || m.RecipientId == id)
+                    .OrderByDescending(m => m.Id)
+                    .Select(m => new { m.Id, Gonderen = m.Sender!.Username, Alici = m.Recipient!.Username, m.Content, m.CreatedAt, m.ReadAt }).Take(cap).ToListAsync(),
                 siparisler = await _context.MarketOrders.AsNoTracking().Where(o => o.UserId == id)
                     .Select(o => new { o.Id, o.Service, o.Material, o.Quantity, o.Dimensions, o.Note, o.FileName, o.Status, o.Price, o.CreatedAt }).Take(cap).ToListAsync(),
                 rezervasyonlar = await _context.Reservations.AsNoTracking().Where(r => r.UserId == id)

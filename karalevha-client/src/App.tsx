@@ -20,6 +20,7 @@ const Kurulum = lazy(() => import('./pages/Kurulum'));
 const Auth = lazy(() => import('./pages/Auth'));
 const VerifyEmail = lazy(() => import('./pages/VerifyEmail'));
 const SifreSifirla = lazy(() => import('./pages/SifreSifirla'));
+const Mesajlar = lazy(() => import('./pages/Mesajlar'));
 const Projeler = lazy(() => import('./pages/Projeler'));
 const ProjeDetay = lazy(() => import('./pages/ProjeDetay'));
 const Tasarim = lazy(() => import('./pages/Tasarim'));
@@ -71,6 +72,8 @@ function App() {
                 <Route path="etkinlikler/:id" element={page(<EtkinlikDetay />)} />
                 <Route path="u/:username" element={page(<Profil />)} />
                 <Route path="ara" element={page(<Ara />)} />
+                <Route path="mesajlar" element={page(<Mesajlar />)} />
+                <Route path="mesajlar/:username" element={page(<Mesajlar />)} />
                 <Route path="yonetim" element={page(<Yonetim />)} />
                 <Route path="gizlilik" element={page(<Gizlilik />)} />
                 <Route path="kurulum" element={page(<Kurulum />)} />

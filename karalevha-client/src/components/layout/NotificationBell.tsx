@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Bell } from 'lucide-react';
-import * as signalR from '@microsoft/signalr';
-import { API_URL, api, hubOptions } from '../../services/api';
+import { api } from '../../services/api';
+import { useLiveEvent } from '../../services/liveHub';
 import { NotificationItem } from '../../types';
 import { fullDate, timeAgo } from '../../utils/time';
 
@@ -33,24 +33,11 @@ export default function NotificationBell() {
     };
   }, [refreshCount]);
 
-  // Canlı bildirimler
-  useEffect(() => {
-    const connection = new signalR.HubConnectionBuilder()
-      .withUrl(`${API_URL}/notificationhub`, hubOptions) // kimlik oturum çerezinden
-      .withAutomaticReconnect()
-      // Geliştirmede StrictMode ilk bağlantıyı hemen kapatır; bu ve kopmalar sessiz geçsin (yoklama yedekte)
-      .configureLogging(signalR.LogLevel.None)
-      .build();
-    connection.on('Bildirim', (n: NotificationItem) => {
-      setUnread((c) => c + 1);
-      setItems((prev) => (prev ? [n, ...prev.filter((x) => x.id !== n.id)] : prev));
-    });
-    connection.onreconnected(refreshCount); // kopukken gelenler sayıya eklensin
-    connection.start().catch(() => {});
-    return () => {
-      connection.stop().catch(() => {});
-    };
-  }, [refreshCount]);
+  // Canlı bildirimler; kopukken gelenler yeniden bağlanınca sayıya eklenir
+  useLiveEvent<NotificationItem>('Bildirim', (n) => {
+    setUnread((c) => c + 1);
+    setItems((prev) => (prev ? [n, ...prev.filter((x) => x.id !== n.id)] : prev));
+  }, refreshCount);
 
   // Okunmamış sayısı sekme başlığında: "(3) KaraLevha"
   useEffect(() => {

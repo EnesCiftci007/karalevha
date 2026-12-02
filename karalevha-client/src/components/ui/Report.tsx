@@ -3,7 +3,7 @@ import { api } from '../../services/api';
 import Field from './Field';
 import Modal from './Modal';
 
-export type ReportTarget = 'project' | 'model' | 'post' | 'comment' | 'obamessage' | 'user';
+export type ReportTarget = 'project' | 'model' | 'post' | 'comment' | 'obamessage' | 'user' | 'dm';
 
 export const REPORT_REASONS = [
   { id: 'spam', label: 'Spam ya da reklam' },
@@ -20,6 +20,7 @@ export const TARGET_LABEL: Record<ReportTarget, string> = {
   comment: 'Yorum',
   obamessage: 'Oba mesajı',
   user: 'Kullanıcı',
+  dm: 'Özel mesaj',
 };
 
 interface Pending {
