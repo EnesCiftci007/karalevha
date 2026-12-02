@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Lock, Users } from 'lucide-react';
+import { BarChart3, ImagePlus, Lock, Users, X } from 'lucide-react';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { Oba, Post } from '../types';
@@ -10,6 +10,7 @@ import Avatar from '../components/ui/Avatar';
 import PageHeader from '../components/ui/PageHeader';
 import PostItem from '../components/akis/PostItem';
 import { Comments, CommentToggle, LikeButton, useSocialCounts } from '../components/social/Social';
+import { BookmarkButton, QuoteButton, QuotingPreview } from '../components/akis/PostParts';
 import { SocialCounts } from '../types';
 
 /** Zaman filtresinin başlangıcı (yerel saatle: bugün gece yarısı, haftanın pazartesisi, ayın biri) */
@@ -38,13 +39,20 @@ function TagChip({ tag, active, onClick, count }: { tag: string; active?: boolea
   );
 }
 
-function PostFooter({ post, counts, onChange }: { post: Post; counts: SocialCounts; onChange: (patch: Partial<SocialCounts>) => void }) {
+function PostFooter({ post, counts, onChange, onQuote, onBookmark }: {
+  post: Post; counts: SocialCounts; onChange: (patch: Partial<SocialCounts>) => void;
+  /** Giriş yapılmamışsa yok */
+  onQuote?: () => void;
+  onBookmark?: (bookmarked: boolean) => void;
+}) {
   const [open, setOpen] = useState(() => window.location.hash === `#gonderi-${post.id}`);
   return (
     <div className="mt-2">
       <div className="flex items-center gap-2">
         <LikeButton type="post" id={post.id} counts={counts} onChange={onChange} />
         <CommentToggle count={counts.comments} open={open} onClick={() => setOpen((v) => !v)} />
+        {onQuote && <QuoteButton count={post.quoteCount} onClick={onQuote} />}
+        {onBookmark && <span className="ml-auto"><BookmarkButton post={post} onChange={onBookmark} /></span>}
       </div>
       {open && (
         <div className="mt-3 pl-1">
@@ -56,13 +64,16 @@ function PostFooter({ post, counts, onChange }: { post: Post; counts: SocialCoun
 }
 
 const MAX_LENGTH = 1000; // Backend sınırıyla aynı
+const MAX_IMAGES = 4;
+const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 const PAGE = 20; // bir seferde sunucudan istenen gönderi sayısı
 
 type PostPage = { items: Post[]; nextCursor: string | null };
 
 /** Akış isteğinin adresi: süzgeçler sunucuda uygulanır, sayfalar cursor ile devam eder */
-function feedUrl(f: { tag: string | null; scope: Scope; sort: SortKey; period: Period }, cursor?: string | null) {
+function feedUrl(f: { tag: string | null; scope: Scope; sort: SortKey; period: Period; media: boolean }, cursor?: string | null) {
   const q = new URLSearchParams({ limit: String(PAGE) });
+  if (f.media) q.set('medya', 'true');
   if (f.tag) q.set('etiket', f.tag);
   if (f.scope !== 'hepsi') q.set('kapsam', f.scope);
   if (f.sort !== 'yeni') q.set('sirala', f.sort);
@@ -78,12 +89,13 @@ export default function Akis() {
   const rawTag = params.get('etiket');
   const tagFilter = rawTag ? normalizeTag(rawTag) : null;
   const scopeParam = params.get('kapsam');
-  const scope: Scope = user && (scopeParam === 'takip' || scopeParam === 'benim') ? scopeParam : 'hepsi';
+  const scope: Scope = user && (scopeParam === 'takip' || scopeParam === 'benim' || scopeParam === 'kaydedilen') ? scopeParam : 'hepsi';
+  const media = params.get('medya') === '1';
   const sortParam = params.get('sirala');
   const sort: SortKey = sortParam === 'begeni' || sortParam === 'yorum' ? sortParam : 'yeni';
   const periodParam = params.get('zaman');
   const period: Period = periodParam === 'gun' || periodParam === 'hafta' || periodParam === 'ay' ? periodParam : 'tum';
-  const filter: FeedFilterValue = { scope, sort, period, tag: tagFilter };
+  const filter: FeedFilterValue = { scope, sort, period, tag: tagFilter, media };
   const [trending, setTrending] = useState<{ tag: string; count: number }[]>([]);
   const [trendingRecent, setTrendingRecent] = useState(true);
   const [posts, setPosts] = useState<Post[] | null>(null);
@@ -95,6 +107,13 @@ export default function Akis() {
   const feedReqRef = useRef(0);
   const [obalar, setObalar] = useState<Oba[]>([]);
   const [content, setContent] = useState('');
+  const [images, setImages] = useState<File[]>([]);
+  const [pollOn, setPollOn] = useState(false);
+  const [pollOptions, setPollOptions] = useState<string[]>(['', '']);
+  const [quoting, setQuoting] = useState<Post | null>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  const previews = useMemo(() => images.map((f) => URL.createObjectURL(f)), [images]);
+  useEffect(() => () => previews.forEach((u) => URL.revokeObjectURL(u)), [previews]);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -106,6 +125,7 @@ export default function Akis() {
     if (next.scope !== DEFAULT_FILTER.scope) p.set('kapsam', next.scope);
     if (next.sort !== DEFAULT_FILTER.sort) p.set('sirala', next.sort);
     if (next.period !== DEFAULT_FILTER.period) p.set('zaman', next.period);
+    if (next.media) p.set('medya', '1');
     setParams(p);
   };
 
@@ -115,7 +135,7 @@ export default function Akis() {
     setNextCursor(null);
     setMoreError('');
     setLoadFailed(false);
-    api<PostPage>(feedUrl({ tag: tagFilter, scope, sort, period }))
+    api<PostPage>(feedUrl({ tag: tagFilter, scope, sort, period, media }))
       .then((page) => {
         if (feedReqRef.current !== req) return;
         setPosts(page.items);
@@ -127,7 +147,7 @@ export default function Akis() {
         setLoadFailed(true);
       });
     // user: giriş/çıkışta ilgi alanına göre öne çıkanlar ve "takip" değişir
-  }, [tagFilter, scope, sort, period, user]);
+  }, [tagFilter, scope, sort, period, media, user]);
 
   const loadMore = async () => {
     if (!nextCursor || loadingMore) return;
@@ -135,7 +155,7 @@ export default function Akis() {
     setLoadingMore(true);
     setMoreError('');
     try {
-      const page = await api<PostPage>(feedUrl({ tag: tagFilter, scope, sort, period }, nextCursor));
+      const page = await api<PostPage>(feedUrl({ tag: tagFilter, scope, sort, period, media }, nextCursor));
       if (feedReqRef.current !== req) return;
       // Beğeni/yorum sayısı sayfalar arasında değişebilir: aynı gönderi iki kez gösterilmez
       setPosts((prev) => {
@@ -170,18 +190,36 @@ export default function Akis() {
     e.target.style.height = `${e.target.scrollHeight}px`;
   };
 
+  const addImages = (files: FileList | null) => {
+    if (!files) return;
+    const picked = [...files];
+    if (picked.some((f) => f.size > MAX_IMAGE_SIZE)) setError('Her resim en fazla 5 MB olabilir.');
+    setImages((prev) => [...prev, ...picked.filter((f) => f.size <= MAX_IMAGE_SIZE)].slice(0, MAX_IMAGES));
+  };
+
+  const startQuote = (post: Post) => {
+    setQuoting(post);
+    textareaRef.current?.focus();
+    textareaRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  };
+
+  const filledOptions = pollOptions.map((o) => o.trim()).filter(Boolean);
+  const canSend = !!user && !sending && (!!content.trim() || images.length > 0 || !!quoting) && (!pollOn || (filledOptions.length >= 2 && !!content.trim()));
+
   const handlePostSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const text = content.trim();
-    if (!text || !user || sending) return;
+    if (!canSend) return;
 
     setSending(true);
     setError('');
     try {
-      const newPost = await api<Post>('/api/posts', {
-        method: 'POST',
-        body: JSON.stringify({ content: text }),
-      });
+      const form = new FormData();
+      form.append('content', text);
+      if (quoting) form.append('quotedPostId', String(quoting.id));
+      if (pollOn) filledOptions.forEach((o) => form.append('pollOptions', o));
+      images.forEach((f) => form.append('images', f));
+      const newPost = await api<Post>('/api/posts/yeni', { method: 'POST', body: form });
       // Süzgeçle uyuşmayan yeni gönderi listeye eklenmez (ör. başka etiket seçiliyken)
       if (!tagFilter || newPost.tags?.includes(tagFilter)) setPosts((prev) => [newPost, ...(prev ?? [])]);
       // Gündem: var olan etiketlerin sayısı artar, yeni etiketler sona eklenir
@@ -191,6 +229,11 @@ export default function Akis() {
         return next.sort((a, b) => b.count - a.count).slice(0, 12);
       });
       setContent('');
+      setImages([]);
+      setPollOn(false);
+      setPollOptions(['', '']);
+      if (quoting) setPosts((prev) => (prev ?? []).map((p) => (p.id === quoting.id ? { ...p, quoteCount: (p.quoteCount ?? 0) + 1 } : p)));
+      setQuoting(null);
       if (textareaRef.current) textareaRef.current.style.height = 'auto';
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gönderi paylaşılamadı.');
@@ -235,16 +278,68 @@ export default function Akis() {
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) handlePostSubmit(e);
                   }}
-                  placeholder="Ne üzerinde çalışıyorsun? #etiket yazarak konu aç"
+                  placeholder={pollOn ? 'Anketin sorusu' : quoting ? 'Alıntıya bir şey ekle (isteğe bağlı)' : 'Ne üzerinde çalışıyorsun? #etiket yazarak konu aç'}
                   rows={2}
                   maxLength={MAX_LENGTH}
                   className="w-full resize-none bg-transparent pt-1.5 text-base leading-relaxed text-tebesir placeholder:text-tebesir-silik focus:outline-none max-h-80"
                 />
-                {error && <p className="text-sm text-hata mb-2" role="alert">{error}</p>}
+                {previews.length > 0 && (
+                  <ul className="mt-2 flex flex-wrap gap-2" aria-label="Eklenecek resimler">
+                    {previews.map((src, i) => (
+                      <li key={src} className="relative">
+                        <img src={src} alt="" className="w-20 h-20 rounded object-cover border border-levha-cizgi" />
+                        <button type="button" onClick={() => setImages((prev) => prev.filter((_, j) => j !== i))}
+                          className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-levha-koyu border border-levha-cizgi text-tebesir-soluk hover:text-tebesir flex items-center justify-center"
+                          aria-label={`${i + 1}. resmi kaldır`}>
+                          <X className="w-3 h-3" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {pollOn && (
+                  <fieldset className="mt-2 space-y-1.5">
+                    <legend className="sr-only">Anket seçenekleri</legend>
+                    {pollOptions.map((o, i) => (
+                      <div key={i} className="flex items-center gap-2">
+                        <input
+                          aria-label={`${i + 1}. seçenek`}
+                          value={o}
+                          maxLength={80}
+                          onChange={(e) => setPollOptions((prev) => prev.map((x, j) => (j === i ? e.target.value : x)))}
+                          placeholder={`${i + 1}. seçenek`}
+                          className="girdi h-9 flex-1"
+                        />
+                        {pollOptions.length > 2 && (
+                          <button type="button" onClick={() => setPollOptions((prev) => prev.filter((_, j) => j !== i))} className="btn-sade h-9 px-2" aria-label={`${i + 1}. seçeneği kaldır`}>
+                            <X className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                    {pollOptions.length < 4 && (
+                      <button type="button" onClick={() => setPollOptions((prev) => [...prev, ''])} className="text-sm text-tebesir-soluk hover:text-tebesir">+ Seçenek ekle</button>
+                    )}
+                  </fieldset>
+                )}
+                {quoting && <QuotingPreview post={quoting} onCancel={() => setQuoting(null)} />}
+                {error && <p className="text-sm text-hata mt-2" role="alert">{error}</p>}
                 <div className="flex items-center justify-end gap-4 mt-3">
+                  <span className="flex items-center gap-1 mr-auto">
+                    <input ref={imageInputRef} type="file" accept="image/png,image/jpeg,image/webp" multiple className="sr-only" tabIndex={-1}
+                      onChange={(e) => { addImages(e.target.files); e.target.value = ''; }} />
+                    <button type="button" onClick={() => imageInputRef.current?.click()} disabled={images.length >= MAX_IMAGES}
+                      className="btn-sade h-8 px-2" title="Resim ekle (en fazla 4)">
+                      <ImagePlus className="w-4 h-4" aria-hidden="true" /><span className="sr-only">Resim ekle</span>
+                    </button>
+                    <button type="button" onClick={() => setPollOn((v) => !v)} aria-pressed={pollOn}
+                      className={`btn-sade h-8 px-2 ${pollOn ? 'text-isaret' : ''}`} title="Anket">
+                      <BarChart3 className="w-4 h-4" aria-hidden="true" /><span className="sr-only">Anket ekle</span>
+                    </button>
+                  </span>
                   {/* Metinden okunan etiketler */}
                   {draftTags.length > 0 && (
-                    <span className="mr-auto flex flex-wrap gap-x-2 gap-y-1 text-sm text-isaret/90" aria-label="Etiketler">
+                    <span className="flex flex-wrap gap-x-2 gap-y-1 text-sm text-isaret/90" aria-label="Etiketler">
                       {draftTags.map((t) => <span key={t}>#{t}</span>)}
                     </span>
                   )}
@@ -253,7 +348,7 @@ export default function Akis() {
                       {remaining}
                     </span>
                   )}
-                  <button type="submit" disabled={sending || !content.trim()} className="btn-ana">
+                  <button type="submit" disabled={!canSend} className="btn-ana">
                     {sending ? 'Paylaşılıyor…' : 'Paylaş'}
                   </button>
                 </div>
@@ -299,6 +394,10 @@ export default function Akis() {
                   ? 'Bu zaman aralığında gönderi yok.'
                 : tagFilter
                   ? `#${tagFilter} etiketiyle henüz gönderi yok.`
+                  : scope === 'kaydedilen'
+                    ? 'Kaydettiğin gönderi yok. Bir gönderinin altındaki yer imiyle kaydedebilirsin.'
+                  : media
+                    ? 'Resimli gönderi yok.'
                   : scope === 'benim'
                     ? 'Henüz bir şey paylaşmadın.'
                     : scope === 'takip'
@@ -314,7 +413,19 @@ export default function Akis() {
                   post={post}
                   onUpdated={(updated) => setPosts((prev) => (prev ?? []).map((p) => (p.id === updated.id ? updated : p)))}
                   onDeleted={(id) => setPosts((prev) => (prev ?? []).filter((p) => p.id !== id))}
-                  footer={<PostFooter post={post} counts={social.get(post.id)} onChange={(patch) => social.update(post.id, patch)} />}
+                  footer={
+                    <PostFooter
+                      post={post}
+                      counts={social.get(post.id)}
+                      onChange={(patch) => social.update(post.id, patch)}
+                      onQuote={user ? () => startQuote(post) : undefined}
+                      onBookmark={user ? (bookmarked) => setPosts((prev) => {
+                        const next = (prev ?? []).map((p) => (p.id === post.id ? { ...p, isBookmarked: bookmarked } : p));
+                        // "Kaydettiklerim"deyken kaldırılan listeden çıkar
+                        return scope === 'kaydedilen' && !bookmarked ? next.filter((p) => p.id !== post.id) : next;
+                      }) : undefined}
+                    />
+                  }
                 />
               ))}
             </ul>

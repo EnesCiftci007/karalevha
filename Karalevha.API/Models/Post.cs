@@ -23,6 +23,13 @@ namespace Karalevha.API.Models
         /// <summary>Metindeki #etiketler (küçük harf, en fazla 5)</summary>
         public List<string> Tags { get; set; } = new();
 
+        /// <summary>Gönderideki resimler (en fazla 4): /uploads/posts/... adresleri</summary>
+        public List<string> Images { get; set; } = new();
+
+        /// <summary>Alıntılanan gönderi (alıntı silinirse boşalır)</summary>
+        public int? QuotedPostId { get; set; }
+        public Post? QuotedPost { get; set; }
+
         // Foreign Key
         [Required]
         public int UserId { get; set; }

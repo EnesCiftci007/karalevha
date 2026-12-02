@@ -386,7 +386,11 @@ namespace Karalevha.API.Controllers
                 projeDosyalari = await _context.ProjectFiles.AsNoTracking().Where(f => f.UserId == id)
                     .Select(f => new { f.Id, f.Title, f.FileName, f.ProjectId, f.UploadedAt, Adres = f.FilePath }).Take(cap).ToListAsync(),
                 gonderiler = await _context.Posts.AsNoTracking().Where(p => p.UserId == id)
-                    .Select(p => new { p.Id, p.Content, p.CreatedAt }).Take(cap).ToListAsync(),
+                    .Select(p => new { p.Id, p.Content, p.Images, AlintilananGonderi = p.QuotedPostId, p.CreatedAt }).Take(cap).ToListAsync(),
+                kaydettiginGonderiler = await _context.PostBookmarks.AsNoTracking().Where(b => b.UserId == id)
+                    .Select(b => new { b.PostId, b.CreatedAt }).Take(cap).ToListAsync(),
+                anketOylarin = await _context.PollVotes.AsNoTracking().Where(v => v.UserId == id)
+                    .Select(v => new { v.PostId, Secenek = v.Option, v.CreatedAt }).Take(cap).ToListAsync(),
                 yorumlar = await _context.Comments.AsNoTracking().Where(c => c.UserId == id)
                     .Select(c => new { c.Id, c.TargetType, c.TargetId, c.Content, c.CreatedAt }).Take(cap).ToListAsync(),
                 begeniler = await _context.Likes.AsNoTracking().Where(l => l.UserId == id)

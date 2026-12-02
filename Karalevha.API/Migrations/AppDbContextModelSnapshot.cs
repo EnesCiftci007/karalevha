@@ -748,6 +748,36 @@ namespace Karalevha.API.Migrations
                     b.ToTable("ObaTableRows");
                 });
 
+            modelBuilder.Entity("Karalevha.API.Models.PollVote", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Option")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("PostId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("PostId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("PollVotes");
+                });
+
             modelBuilder.Entity("Karalevha.API.Models.Post", b =>
                 {
                     b.Property<int>("Id")
@@ -767,7 +797,16 @@ namespace Karalevha.API.Migrations
                     b.Property<DateTime?>("EditedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.PrimitiveCollection<List<string>>("Images")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasDefaultValueSql("'{}'::text[]");
+
                     b.Property<int>("Likes")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("QuotedPostId")
                         .HasColumnType("integer");
 
                     b.PrimitiveCollection<List<string>>("Tags")
@@ -781,9 +820,52 @@ namespace Karalevha.API.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("QuotedPostId");
+
                     b.HasIndex("UserId");
 
                     b.ToTable("Posts");
+                });
+
+            modelBuilder.Entity("Karalevha.API.Models.PostBookmark", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("PostId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PostId");
+
+                    b.HasIndex("UserId", "PostId")
+                        .IsUnique();
+
+                    b.ToTable("PostBookmarks");
+                });
+
+            modelBuilder.Entity("Karalevha.API.Models.PostPoll", b =>
+                {
+                    b.Property<int>("PostId")
+                        .HasColumnType("integer");
+
+                    b.PrimitiveCollection<List<string>>("Options")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.HasKey("PostId");
+
+                    b.ToTable("PostPolls");
                 });
 
             modelBuilder.Entity("Karalevha.API.Models.PrintMake", b =>
@@ -1503,8 +1585,14 @@ namespace Karalevha.API.Migrations
                     b.Navigation("UpdatedBy");
                 });
 
-            modelBuilder.Entity("Karalevha.API.Models.Post", b =>
+            modelBuilder.Entity("Karalevha.API.Models.PollVote", b =>
                 {
+                    b.HasOne("Karalevha.API.Models.Post", null)
+                        .WithMany()
+                        .HasForeignKey("PostId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.HasOne("Karalevha.API.Models.User", "User")
                         .WithMany()
                         .HasForeignKey("UserId")
@@ -1512,6 +1600,54 @@ namespace Karalevha.API.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Karalevha.API.Models.Post", b =>
+                {
+                    b.HasOne("Karalevha.API.Models.Post", "QuotedPost")
+                        .WithMany()
+                        .HasForeignKey("QuotedPostId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Karalevha.API.Models.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("QuotedPost");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Karalevha.API.Models.PostBookmark", b =>
+                {
+                    b.HasOne("Karalevha.API.Models.Post", "Post")
+                        .WithMany()
+                        .HasForeignKey("PostId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Karalevha.API.Models.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Post");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Karalevha.API.Models.PostPoll", b =>
+                {
+                    b.HasOne("Karalevha.API.Models.Post", "Post")
+                        .WithOne()
+                        .HasForeignKey("Karalevha.API.Models.PostPoll", "PostId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Post");
                 });
 
             modelBuilder.Entity("Karalevha.API.Models.PrintMake", b =>

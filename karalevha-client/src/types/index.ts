@@ -19,6 +19,20 @@ export interface Post {
   editedAt?: string | null;
   tags?: string[];
   user: { id: number; username: string; avatarSeed: string; };
+  /** /uploads/posts/... adresleri (en fazla 4) */
+  images?: string[];
+  /** Alıntılanan gönderi (silindiyse null) */
+  quoted?: { id: number; content: string; images: string[]; createdAt: string; user: { id: number; username: string } } | null;
+  quoteCount?: number;
+  poll?: PostPoll | null;
+  isBookmarked?: boolean;
+}
+
+export interface PostPoll {
+  options: string[];
+  votes: { option: number; count: number }[];
+  /** Kişinin oyu (verilmediyse null) */
+  mine: number | null;
 }
 
 export interface Oba {

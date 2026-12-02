@@ -98,6 +98,9 @@ public sealed class TestClient
         return await Response.From(await _http.PostAsync(path, form));
     }
 
+    /// <summary>Hazır multipart form (birden fazla dosya ya da tekrarlanan alanlar)</summary>
+    public async Task<Response> PostForm(string path, MultipartFormDataContent form) => await Response.From(await _http.PostAsync(path, form));
+
     /// <summary>Ham yanıt (dosya indirme, başlıklar)</summary>
     public Task<HttpResponseMessage> Raw(string path, Action<HttpRequestMessage>? setup = null)
     {

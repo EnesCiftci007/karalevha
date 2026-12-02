@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -14,15 +15,29 @@ namespace Karalevha.API.Controllers
     {
         private readonly AppDbContext _context;
         private readonly CurrentUser _current;
+        private readonly NotificationService _notifications;
+        private readonly IFileStore _store;
 
-        public PostsController(AppDbContext context, CurrentUser current)
+        public PostsController(AppDbContext context, CurrentUser current, NotificationService notifications, IFileStore store)
         {
             _context = context;
             _current = current;
+            _notifications = notifications;
+            _store = store;
         }
 
-        private IQueryable<object> Project(IQueryable<Post> query) =>
-            query.Select(p => new
+        private const int MaxImages = 4;
+        private const long MaxImageSize = 5 * 1024 * 1024;
+        private const int MaxPollOptionLength = 80;
+
+        /// <summary>
+        /// Gönderinin akıştaki hâli: resimler, alıntılanan gönderi (bir kat), anket sonuçları ve kişinin oyu,
+        /// kişi kaydetmiş mi, kaç kez alıntılanmış.
+        /// </summary>
+        private IQueryable<object> Project(IQueryable<Post> query)
+        {
+            var me = CurrentUser.IdOf(User);
+            return query.Select(p => new
             {
                 p.Id,
                 p.Content,
@@ -30,19 +45,39 @@ namespace Karalevha.API.Controllers
                 p.CreatedAt,
                 p.EditedAt,
                 p.Tags,
-                User = new { p.User!.Id, p.User.Username, p.User.AvatarSeed }
+                p.Images,
+                User = new { p.User!.Id, p.User.Username, p.User.AvatarSeed },
+                Quoted = p.QuotedPost == null ? null : new
+                {
+                    p.QuotedPost.Id,
+                    p.QuotedPost.Content,
+                    p.QuotedPost.Images,
+                    p.QuotedPost.CreatedAt,
+                    User = new { p.QuotedPost.User!.Id, p.QuotedPost.User.Username, p.QuotedPost.User.AvatarSeed },
+                },
+                QuoteCount = _context.Posts.Count(q => q.QuotedPostId == p.Id),
+                Poll = _context.PostPolls.Where(pp => pp.PostId == p.Id).Select(pp => new
+                {
+                    pp.Options,
+                    Votes = _context.PollVotes.Where(v => v.PostId == p.Id).GroupBy(v => v.Option)
+                        .Select(g => new { Option = g.Key, Count = g.Count() }).ToList(),
+                    Mine = me == null ? null : _context.PollVotes.Where(v => v.PostId == p.Id && v.UserId == me).Select(v => (int?)v.Option).FirstOrDefault(),
+                }).FirstOrDefault(),
+                IsBookmarked = me != null && _context.PostBookmarks.Any(b => b.PostId == p.Id && b.UserId == me),
             });
+        }
 
         private const int MaxTags = 5;
 
-        // GET: api/posts?etiket=Robotik&kapsam=takip|benim&sirala=yeni|begeni|yorum&since=ISO&limit=20&cursor=...
+        // GET: api/posts?etiket=Robotik&kapsam=takip|benim|kaydedilen&medya=true&sirala=yeni|begeni|yorum&since=ISO&limit=20&cursor=...
         // Giriş yapan kişinin ilgi alanlarıyla eşleşen son 7 günün gönderileri öne çıkar; geri kalanı yeniden eskiye.
         // kapsam=takip yalnızca takip edilen kişilerin (ve kişinin kendi) gönderilerini, kapsam=benim yalnızca kendi
         // gönderilerini getirir. limit ya da cursor verilirse sayfalı yanıt döner: { items, nextCursor }.
         // İkisi de yoksa eski biçim (bütün liste) — yayın sırasında eski istemci sürümü bozulmasın diye.
         [HttpGet]
         public async Task<IActionResult> GetPosts([FromQuery] string? etiket, [FromQuery] string? kapsam,
-            [FromQuery] string? sirala, [FromQuery] DateTime? since, [FromQuery] int? limit, [FromQuery] string? cursor)
+            [FromQuery] string? sirala, [FromQuery] DateTime? since, [FromQuery] int? limit, [FromQuery] string? cursor,
+            [FromQuery] bool medya = false)
         {
             var me = CurrentUser.IdOf(User);
             var query = _context.Posts.AsNoTracking();
@@ -55,10 +90,13 @@ namespace Karalevha.API.Controllers
                 query = query.Where(p => p.Tags.Contains(tag));
             }
 
-            if (kapsam is "takip" or "benim")
+            if (medya) query = query.Where(p => p.Images.Count > 0);
+
+            if (kapsam is "takip" or "benim" or "kaydedilen")
             {
                 if (me == null) return Unauthorized();
                 if (kapsam == "benim") query = query.Where(p => p.UserId == me);
+                else if (kapsam == "kaydedilen") query = query.Where(p => _context.PostBookmarks.Any(b => b.PostId == p.Id && b.UserId == me));
                 else
                 {
                     var followed = _context.UserFollows.Where(f => f.FollowerId == me).Select(f => f.FollowingId);
@@ -147,10 +185,173 @@ namespace Karalevha.API.Controllers
 
             var post = new Post { Content = content, Tags = PostTags.FromContent(content, MaxTags), UserId = userId.Value, CreatedAt = DateTime.UtcNow };
             _context.Posts.Add(post);
+            await NotifyMentions(content, userId.Value, null);
             await _context.SaveChangesAsync();
 
             var created = await Project(_context.Posts.Where(p => p.Id == post.Id)).FirstAsync();
             return CreatedAtAction(nameof(GetPosts), new { id = post.Id }, created);
+        }
+
+        /// <summary>Metinde @adı geçenlere haber (kendisi ve alıntılanan kişi hariç; ona ayrıca gider)</summary>
+        private async Task NotifyMentions(string content, int authorId, int? exceptUserId)
+        {
+            foreach (var id in await SocialController.MentionedUserIds(_context, content))
+                if (id != exceptUserId)
+                    _notifications.Add(id, authorId, $"{CurrentUser.NameOf(User)} bir gönderide senden bahsetti.", "/akis");
+        }
+
+        public class NewPostForm
+        {
+            public string? Content { get; set; }
+            /// <summary>Alıntılanan gönderi</summary>
+            public int? QuotedPostId { get; set; }
+            /// <summary>Anket seçenekleri (2-4); boşsa anket yok</summary>
+            public List<string>? PollOptions { get; set; }
+            public List<IFormFile>? Images { get; set; }
+        }
+
+        // POST: api/posts/yeni   (multipart: content, quotedPostId?, pollOptions[]?, images[]?)
+        // Resimli, anketli ya da alıntılı gönderi. Resimler JPG/PNG/WebP, en fazla 4 tane, her biri en fazla 5 MB.
+        [HttpPost("yeni")]
+        [Authorize]
+        [EnableRateLimiting("PartUploadLimiter")]
+        [RequestSizeLimit(MaxImages * MaxImageSize + 200_000)]
+        [RequestFormLimits(MultipartBodyLengthLimit = MaxImages * MaxImageSize + 200_000)]
+        public async Task<IActionResult> CreateRichPost([FromForm] NewPostForm form)
+        {
+            var userId = CurrentUser.IdOf(User)!.Value;
+            var content = form.Content?.Trim() ?? string.Empty;
+            var images = (form.Images ?? new()).Where(f => f.Length > 0).ToList();
+            var options = (form.PollOptions ?? new()).Select(o => o?.Trim() ?? "").Where(o => o.Length > 0).ToList();
+
+            if (content.Length > 1000) return BadRequest(new { message = "Gönderi en fazla 1000 karakter olabilir." });
+            if (content.Length == 0 && images.Count == 0 && form.QuotedPostId == null)
+                return BadRequest(new { message = "Gönderi boş olamaz." });
+            if (images.Count > MaxImages) return BadRequest(new { message = $"Bir gönderiye en fazla {MaxImages} resim eklenebilir." });
+            if (images.Any(i => i.Length > MaxImageSize)) return BadRequest(new { message = "Her resim en fazla 5 MB olabilir." });
+            if (form.PollOptions != null && form.PollOptions.Count > 0)
+            {
+                if (content.Length == 0) return BadRequest(new { message = "Anketin sorusunu gönderi metnine yaz." });
+                if (options.Count is < 2 or > 4) return BadRequest(new { message = "Ankette 2 ile 4 arasında seçenek olmalı." });
+                if (options.Any(o => o.Length > MaxPollOptionLength)) return BadRequest(new { message = $"Bir seçenek en fazla {MaxPollOptionLength} karakter olabilir." });
+                if (options.Distinct(StringComparer.CurrentCultureIgnoreCase).Count() != options.Count) return BadRequest(new { message = "Seçenekler birbirinden farklı olmalı." });
+            }
+
+            int? quotedAuthor = null;
+            if (form.QuotedPostId is { } quotedId)
+            {
+                quotedAuthor = await _context.Posts.Where(p => p.Id == quotedId).Select(p => (int?)p.UserId).FirstOrDefaultAsync();
+                if (quotedAuthor == null) return BadRequest(new { message = "Alıntılanan gönderi bulunamadı; silinmiş olabilir." });
+            }
+
+            var detected = new List<(IFormFile File, string Ext, string Type)>();
+            foreach (var image in images)
+            {
+                if (await ImageFiles.DetectAsync(image) is not { } kind) return BadRequest(new { message = "Resimler JPG, PNG ya da WebP olmalı." });
+                detected.Add((image, kind.Ext, kind.ContentType));
+            }
+
+            var saved = new List<string>();
+            try
+            {
+                foreach (var (file, ext, type) in detected)
+                {
+                    var name = $"{Guid.NewGuid():N}{ext}";
+                    await using var stream = file.OpenReadStream();
+                    await _store.SaveAsync($"uploads/posts/{name}", stream, type);
+                    saved.Add($"/uploads/posts/{name}");
+                }
+
+                var post = new Post
+                {
+                    Content = content,
+                    Tags = PostTags.FromContent(content, MaxTags),
+                    UserId = userId,
+                    Images = saved,
+                    QuotedPostId = form.QuotedPostId,
+                };
+                _context.Posts.Add(post);
+                if (options.Count > 0) _context.PostPolls.Add(new PostPoll { Post = post, Options = options });
+                if (quotedAuthor is { } author && author != userId)
+                    _notifications.Add(author, userId, $"{CurrentUser.NameOf(User)} gönderini alıntıladı.", "/akis");
+                await NotifyMentions(content, userId, quotedAuthor);
+                await _context.SaveChangesAsync();
+
+                var created = await Project(_context.Posts.Where(p => p.Id == post.Id)).FirstAsync();
+                return CreatedAtAction(nameof(GetPosts), new { id = post.Id }, created);
+            }
+            catch
+            {
+                await UploadFiles.DeleteAsync(_store, saved);
+                throw;
+            }
+        }
+
+        public class VoteDto
+        {
+            public int Option { get; set; }
+        }
+
+        // POST: api/posts/{id}/oy   — ankete oy ver ya da oyunu değiştir
+        [HttpPost("{id:int}/oy")]
+        [Authorize]
+        public async Task<IActionResult> Vote(int id, VoteDto dto)
+        {
+            var me = CurrentUser.IdOf(User)!.Value;
+            var poll = await _context.PostPolls.AsNoTracking().FirstOrDefaultAsync(p => p.PostId == id);
+            if (poll == null) return NotFound(new { message = "Anket bulunamadı." });
+            if (dto.Option < 0 || dto.Option >= poll.Options.Count) return BadRequest(new { message = "Geçersiz seçenek." });
+
+            var vote = await _context.PollVotes.FirstOrDefaultAsync(v => v.PostId == id && v.UserId == me);
+            if (vote == null) _context.PollVotes.Add(new PollVote { PostId = id, UserId = me, Option = dto.Option });
+            else vote.Option = dto.Option;
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException { SqlState: "23505" })
+            {
+                // Aynı anda iki oy: ikincisi ilkini günceller
+                _context.ChangeTracker.Clear();
+                await _context.PollVotes.Where(v => v.PostId == id && v.UserId == me).ExecuteUpdateAsync(s => s.SetProperty(v => v.Option, dto.Option));
+            }
+            return Ok(await Project(_context.Posts.Where(p => p.Id == id)).FirstAsync());
+        }
+
+        // DELETE: api/posts/{id}/oy   — oyu geri al
+        [HttpDelete("{id:int}/oy")]
+        [Authorize]
+        public async Task<IActionResult> Unvote(int id)
+        {
+            var me = CurrentUser.IdOf(User)!.Value;
+            await _context.PollVotes.Where(v => v.PostId == id && v.UserId == me).ExecuteDeleteAsync();
+            var post = await Project(_context.Posts.Where(p => p.Id == id)).FirstOrDefaultAsync();
+            return post == null ? NotFound(new { message = "Gönderi bulunamadı." }) : Ok(post);
+        }
+
+        // POST / DELETE: api/posts/{id}/kaydet   — kendine kaydet (yalnızca sen görürsün)
+        [HttpPost("{id:int}/kaydet")]
+        [Authorize]
+        public async Task<IActionResult> Bookmark(int id)
+        {
+            var me = CurrentUser.IdOf(User)!.Value;
+            if (!await _context.Posts.AnyAsync(p => p.Id == id)) return NotFound(new { message = "Gönderi bulunamadı." });
+            if (!await _context.PostBookmarks.AnyAsync(b => b.PostId == id && b.UserId == me))
+            {
+                _context.PostBookmarks.Add(new PostBookmark { PostId = id, UserId = me });
+                try { await _context.SaveChangesAsync(); }
+                catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException { SqlState: "23505" }) { }
+            }
+            return Ok(new { bookmarked = true });
+        }
+
+        [HttpDelete("{id:int}/kaydet")]
+        [Authorize]
+        public async Task<IActionResult> Unbookmark(int id)
+        {
+            var me = CurrentUser.IdOf(User)!.Value;
+            await _context.PostBookmarks.Where(b => b.PostId == id && b.UserId == me).ExecuteDeleteAsync();
+            return Ok(new { bookmarked = false });
         }
 
         // PUT: api/posts/{id}
@@ -189,6 +390,7 @@ namespace Karalevha.API.Controllers
                 (l.TargetType == "post" && l.TargetId == id) || (l.TargetType == "comment" && commentIds.Contains(l.TargetId))));
             _context.Comments.RemoveRange(_context.Comments.Where(c => c.TargetType == "post" && c.TargetId == id));
             await _context.SaveChangesAsync();
+            await UploadFiles.DeleteAsync(_store, post.Images);
             return Ok(new { success = true });
         }
     }

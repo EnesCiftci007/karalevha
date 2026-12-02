@@ -36,6 +36,9 @@ namespace Karalevha.API.Data
         public DbSet<ObaBoardCard> ObaBoardCards { get; set; }
         public DbSet<ObaTableRow> ObaTableRows { get; set; }
         public DbSet<DirectMessage> DirectMessages { get; set; }
+        public DbSet<PostPoll> PostPolls { get; set; }
+        public DbSet<PollVote> PollVotes { get; set; }
+        public DbSet<PostBookmark> PostBookmarks { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -102,6 +105,17 @@ namespace Karalevha.API.Data
             modelBuilder.Entity<User>().HasIndex(u => u.Role).IsUnique().HasFilter("\"Role\" = 'Owner'").HasDatabaseName("IX_Users_SingleOwner");
             modelBuilder.Entity<User>().Property(u => u.Interests).HasDefaultValueSql("'{}'::text[]");
             modelBuilder.Entity<Post>().Property(p => p.Tags).HasDefaultValueSql("'{}'::text[]");
+            // Akış: resimler, alıntı, anket, kaydedilenler. Gönderi silinince anketi, oyları ve kayıtları da gider;
+            // onu alıntılayan gönderiler kalır (alıntı boşalır).
+            modelBuilder.Entity<Post>().Property(p => p.Images).HasDefaultValueSql("'{}'::text[]");
+            modelBuilder.Entity<Post>().HasOne(p => p.QuotedPost).WithMany().HasForeignKey(p => p.QuotedPostId).OnDelete(DeleteBehavior.SetNull);
+            modelBuilder.Entity<PostPoll>().HasOne(p => p.Post).WithOne().HasForeignKey<PostPoll>(p => p.PostId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<PollVote>().HasIndex(v => new { v.PostId, v.UserId }).IsUnique();
+            modelBuilder.Entity<PollVote>().HasOne<Post>().WithMany().HasForeignKey(v => v.PostId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<PollVote>().HasOne(v => v.User).WithMany().HasForeignKey(v => v.UserId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<PostBookmark>().HasIndex(b => new { b.UserId, b.PostId }).IsUnique();
+            modelBuilder.Entity<PostBookmark>().HasOne(b => b.Post).WithMany().HasForeignKey(b => b.PostId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<PostBookmark>().HasOne(b => b.User).WithMany().HasForeignKey(b => b.UserId).OnDelete(DeleteBehavior.Cascade);
 
             modelBuilder.Entity<ObaChannelMember>().HasIndex(m => new { m.ChannelId, m.UserId }).IsUnique();
             modelBuilder.Entity<ObaChannelMember>().HasOne(m => m.Channel).WithMany().OnDelete(DeleteBehavior.Cascade);

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Hash, SlidersHorizontal, X } from 'lucide-react';
 import { normalizeTag } from '../../utils/hashtags';
 
-export type Scope = 'hepsi' | 'takip' | 'benim';
+export type Scope = 'hepsi' | 'takip' | 'benim' | 'kaydedilen';
 export type SortKey = 'yeni' | 'begeni' | 'yorum';
 export type Period = 'tum' | 'gun' | 'hafta' | 'ay';
 
@@ -11,14 +11,21 @@ export interface FeedFilterValue {
   sort: SortKey;
   period: Period;
   tag: string | null;
+  /** Yalnızca resimli gönderiler */
+  media: boolean;
 }
 
-export const DEFAULT_FILTER: FeedFilterValue = { scope: 'hepsi', sort: 'yeni', period: 'tum', tag: null };
+export const DEFAULT_FILTER: FeedFilterValue = { scope: 'hepsi', sort: 'yeni', period: 'tum', tag: null, media: false };
 
 const SCOPES: { value: Scope; label: string }[] = [
   { value: 'hepsi', label: 'Herkes' },
   { value: 'takip', label: 'Takip ettiklerim' },
   { value: 'benim', label: 'Benim' },
+  { value: 'kaydedilen', label: 'Kaydettiklerim' },
+];
+const KINDS: { value: 'hepsi' | 'medya'; label: string }[] = [
+  { value: 'hepsi', label: 'Hepsi' },
+  { value: 'medya', label: 'Resimli' },
 ];
 const SORTS: { value: SortKey; label: string }[] = [
   { value: 'yeni', label: 'En yeni' },
@@ -99,7 +106,7 @@ export default function FeedFilter({ value, onChange, suggestions, signedIn }: F
   }, [open]);
 
   const active =
-    (value.scope !== 'hepsi' ? 1 : 0) + (value.sort !== 'yeni' ? 1 : 0) + (value.period !== 'tum' ? 1 : 0) + (value.tag ? 1 : 0);
+    (value.scope !== 'hepsi' ? 1 : 0) + (value.sort !== 'yeni' ? 1 : 0) + (value.period !== 'tum' ? 1 : 0) + (value.tag ? 1 : 0) + (value.media ? 1 : 0);
 
   const applyTag = (raw: string) => {
     const tag = normalizeTag(raw);
@@ -128,6 +135,7 @@ export default function FeedFilter({ value, onChange, suggestions, signedIn }: F
         {open && (
           <div role="dialog" aria-label="Akış filtresi" className="absolute left-0 top-full mt-2 z-30 w-[min(24rem,calc(100vw-2rem))] kart bg-levha-yuzey shadow-2xl p-4 space-y-4">
             {signedIn && <Options name="Gösterilenler" options={SCOPES} value={value.scope} onChange={(scope) => onChange({ scope })} />}
+            <Options name="Tür" options={KINDS} value={value.media ? 'medya' : 'hepsi'} onChange={(k) => onChange({ media: k === 'medya' })} />
             <Options name="Sıralama" options={SORTS} value={value.sort} onChange={(sort) => onChange({ sort })} />
             <Options name="Zaman" options={PERIODS} value={value.period} onChange={(period) => onChange({ period })} />
 
@@ -181,6 +189,7 @@ export default function FeedFilter({ value, onChange, suggestions, signedIn }: F
       {/* Etkin filtreler */}
       {value.scope !== 'hepsi' && <Chip onClear={() => onChange({ scope: 'hepsi' })}>{labelOf(SCOPES, value.scope)}</Chip>}
       {value.tag && <Chip onClear={() => onChange({ tag: null })}>#{value.tag}</Chip>}
+      {value.media && <Chip onClear={() => onChange({ media: false })}>Resimli</Chip>}
       {value.sort !== 'yeni' && <Chip onClear={() => onChange({ sort: 'yeni' })}>{labelOf(SORTS, value.sort)}</Chip>}
       {value.period !== 'tum' && <Chip onClear={() => onChange({ period: 'tum' })}>{labelOf(PERIODS, value.period)}</Chip>}
     </div>

@@ -11,6 +11,7 @@ import ConfirmDialog from '../ui/ConfirmDialog';
 import ItemMenu from '../ui/ItemMenu';
 import UserLink from '../ui/UserLink';
 import { HASHTAG, normalizeTag } from '../../utils/hashtags';
+import { PollView, PostImages, QuotedPost } from './PostParts';
 
 const MAX_LENGTH = 1000;
 const URL_PATTERN = /(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])/g;
@@ -134,8 +135,11 @@ export default function PostItem({ post, onUpdated, onDeleted, footer }: PostIte
             </div>
           </div>
         ) : (
-          <PostText text={post.content} />
+          post.content && <PostText text={post.content} />
         )}
+        {post.poll && <PollView postId={post.id} poll={post.poll} signedIn={!!user} onChange={onUpdated} />}
+        <PostImages images={post.images ?? []} alt={`${name} gönderisindeki resim`} />
+        <QuotedPost quoted={post.quoted} />
 
         {footer}
       </div>

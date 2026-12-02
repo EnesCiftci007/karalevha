@@ -103,6 +103,7 @@ namespace Karalevha.API.Services
 
             // ---- Gönderiler, yorumlar, beğeniler, baskı fotoğrafları
             var postIds = await _db.Posts.Where(p => p.UserId == userId).Select(p => p.Id).ToListAsync();
+            publicFiles.AddRange((await _db.Posts.Where(p => p.UserId == userId).Select(p => p.Images).ToListAsync()).SelectMany(i => i));
             await RemoveSocial("post", postIds);
             await _db.Posts.Where(p => p.UserId == userId).ExecuteDeleteAsync();
 
