@@ -16,8 +16,15 @@ namespace Karalevha.API.Models
 
         public static readonly string[] All = { Text, Announcement, Board, Table };
 
-        /// <summary>Görev panosunun sütunları (sırasıyla)</summary>
-        public static readonly string[] BoardColumns = { "yapilacak", "yapiliyor", "bitti" };
+        /// <summary>Görev panosunun varsayılan sütunları (anahtar, başlık); kanal kendi sütunlarını belirlemediyse</summary>
+        public static readonly (string Key, string Title)[] DefaultBoardColumns =
+            { ("yapilacak", "Yapılacak"), ("yapiliyor", "Yapılıyor"), ("bitti", "Bitti") };
+
+        /// <summary>Kanalın pano sütunları: ObaChannel.BoardColumns "anahtar:başlık" biçiminde; boşsa varsayılanlar</summary>
+        public static List<(string Key, string Title)> BoardColumnsOf(ObaChannel channel) =>
+            channel.BoardColumns.Count == 0
+                ? DefaultBoardColumns.ToList()
+                : channel.BoardColumns.Select(c => c.Split(':', 2)).Select(p => (p[0], p.Length > 1 ? p[1] : p[0])).ToList();
 
         /// <summary>Yeni tablo kanalının ilk sütunları (malzeme listesi)</summary>
         public static readonly string[] DefaultTableColumns = { "Parça", "Adet", "Tedarikçi", "Fiyat", "Not" };
@@ -52,7 +59,7 @@ namespace Karalevha.API.Models
         public int ChannelId { get; set; }
         public ObaChannel? Channel { get; set; }
 
-        /// <summary>ObaChannelTypes.BoardColumns'dan biri</summary>
+        /// <summary>Kanalın pano sütunlarından birinin anahtarı (ObaChannelTypes.BoardColumnsOf)</summary>
         [Required, MaxLength(20)]
         public string Column { get; set; } = "yapilacak";
 

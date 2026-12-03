@@ -142,6 +142,7 @@ namespace Karalevha.API.Data
             // Kanal türleri (duyuru, görev panosu, tablo): kanal silinince içerikleri de gider. Hesap silinince
             // duyuruları silinir (AccountDeletion), ortak panodaki kartlar ve tablo satırları ekipte kalır.
             modelBuilder.Entity<ObaChannel>().Property(c => c.TableColumns).HasDefaultValueSql("'{}'::text[]");
+            modelBuilder.Entity<ObaChannel>().Property(c => c.BoardColumns).HasDefaultValueSql("'{}'::text[]");
             modelBuilder.Entity<ObaAnnouncement>().HasIndex(a => new { a.ChannelId, a.IsPinned, a.CreatedAt });
             modelBuilder.Entity<ObaAnnouncement>().HasOne(a => a.Channel).WithMany().OnDelete(DeleteBehavior.Cascade);
             modelBuilder.Entity<ObaAnnouncement>().HasOne(a => a.User).WithMany().OnDelete(DeleteBehavior.Cascade);

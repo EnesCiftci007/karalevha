@@ -35,5 +35,8 @@ namespace Karalevha.API.Models
 
         /// <summary>Tablo kanalının sütun başlıkları (diğer türlerde boş)</summary>
         public List<string> TableColumns { get; set; } = new();
+
+        /// <summary>Görev panosunun sütunları, "anahtar:başlık" (boşsa Yapılacak / Yapılıyor / Bitti)</summary>
+        public List<string> BoardColumns { get; set; } = new();
     }
 }

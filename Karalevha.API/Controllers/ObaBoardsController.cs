@@ -198,7 +198,8 @@ namespace Karalevha.API.Controllers
             if (!a.CanRead) return Denied(a);
             var cards = await db.ObaBoardCards.AsNoTracking().Include(c => c.Assignee).Include(c => c.CreatedBy)
                 .Where(c => c.ChannelId == channelId).OrderBy(c => c.Position).ToListAsync();
-            return Ok(new { canWrite = a.CanWrite, columns = ObaChannelTypes.BoardColumns, items = cards.Select(ToDto) });
+            var columns = ObaChannelTypes.BoardColumnsOf(a.Channel!).Select(c => new { key = c.Key, title = c.Title });
+            return Ok(new { canWrite = a.CanWrite, canManage = a.CanManage, columns, items = cards.Select(ToDto) });
         }
 
         [HttpPost("{channelId:int}/kartlar")]
@@ -211,8 +212,9 @@ namespace Karalevha.API.Controllers
             var description = Clean(dto.Description, 2000, out var e2, "Açıklama", required: false);
             var tag = Clean(dto.Tag, 30, out var e3, "Etiket", required: false);
             if ((e1 ?? e2 ?? e3) is { } err) return BadRequest(new { message = err });
-            var column = dto.Column ?? ObaChannelTypes.BoardColumns[0];
-            if (!ObaChannelTypes.BoardColumns.Contains(column)) return BadRequest(new { message = "Geçersiz sütun." });
+            var keys = ObaChannelTypes.BoardColumnsOf(a.Channel!).Select(c => c.Key).ToList();
+            var column = dto.Column ?? keys[0];
+            if (!keys.Contains(column)) return BadRequest(new { message = "Geçersiz sütun." });
             if (!await CanAssign(a.Channel!, dto.AssigneeId)) return BadRequest(new { message = "Sorumlu bu kanalda olmalı." });
             if (await db.ObaBoardCards.CountAsync(c => c.ChannelId == channelId) >= MaxCards)
                 return BadRequest(new { message = $"Bir panoda en fazla {MaxCards} kart olabilir; bitenleri sil." });
@@ -246,7 +248,7 @@ namespace Karalevha.API.Controllers
             var tag = Clean(dto.Tag, 30, out var e3, "Etiket", required: false);
             if ((e1 ?? e2 ?? e3) is { } err) return BadRequest(new { message = err });
             var column = dto.Column ?? card.Column;
-            if (!ObaChannelTypes.BoardColumns.Contains(column)) return BadRequest(new { message = "Geçersiz sütun." });
+            if (!ObaChannelTypes.BoardColumnsOf(a.Channel!).Any(c => c.Key == column)) return BadRequest(new { message = "Geçersiz sütun." });
             if (dto.AssigneeId != card.AssigneeId && !await CanAssign(a.Channel!, dto.AssigneeId))
                 return BadRequest(new { message = "Sorumlu bu kanalda olmalı." });
 
@@ -278,6 +280,56 @@ namespace Karalevha.API.Controllers
             await db.SaveChangesAsync();
             Changed(a.Channel!);
             return Ok(new { success = true });
+        }
+
+        public class BoardColumnDto
+        {
+            /// <summary>Var olan sütunun anahtarı; yeni sütunda boş</summary>
+            public string? Key { get; set; }
+            public string Title { get; set; } = string.Empty;
+        }
+
+        public class BoardColumnsDto
+        {
+            public List<BoardColumnDto> Columns { get; set; } = new();
+        }
+
+        // PUT: api/obapano/{channelId}/pano/sutunlar   — kanalı yöneten; sırayla sütunlar. Kaldırılan sütundaki
+        // kartlar ilk sütuna taşınır (kaybolmaz).
+        [HttpPut("{channelId:int}/pano/sutunlar")]
+        [Authorize]
+        public async Task<IActionResult> SetBoardColumns(int channelId, BoardColumnsDto dto)
+        {
+            var a = await Load(channelId, ObaChannelTypes.Board);
+            if (!a.CanManage) return Denied(a);
+            var list = dto.Columns ?? new();
+            if (list.Count is < 1 or > 8) return BadRequest(new { message = "Panoda 1 ile 8 arasında sütun olmalı." });
+            if (list.Any(c => string.IsNullOrWhiteSpace(c.Title) || c.Title.Trim().Length > 30)) return BadRequest(new { message = "Sütun adları boş olamaz, en fazla 30 karakter olabilir." });
+
+            var existing = ObaChannelTypes.BoardColumnsOf(a.Channel!).Select(c => c.Key).ToHashSet();
+            if (list.Any(c => c.Key != null && !existing.Contains(c.Key))) return BadRequest(new { message = "Sütun bulunamadı; sayfayı yenile." });
+            if (list.Where(c => c.Key != null).GroupBy(c => c.Key).Any(g => g.Count() > 1)) return BadRequest(new { message = "Bir sütun iki kez yazılmış." });
+
+            var columns = list.Select(c => (Key: c.Key ?? "s" + Guid.NewGuid().ToString("N")[..8], Title: c.Title.Trim())).ToList();
+            var channel = await db.ObaChannels.FirstAsync(c => c.Id == channelId);
+            channel.BoardColumns = columns.Select(c => $"{c.Key}:{c.Title}").ToList();
+
+            var removed = existing.Except(columns.Select(c => c.Key)).ToList();
+            if (removed.Count > 0)
+            {
+                var first = columns[0].Key;
+                var top = await db.ObaBoardCards.Where(c => c.ChannelId == channelId && c.Column == first).MaxAsync(c => (double?)c.Position) ?? 0;
+                var moved = await db.ObaBoardCards.Where(c => c.ChannelId == channelId && removed.Contains(c.Column)).OrderBy(c => c.Position).ToListAsync();
+                foreach (var card in moved)
+                {
+                    top += 1024;
+                    card.Column = first;
+                    card.Position = top;
+                }
+            }
+            await db.SaveChangesAsync();
+            Changed(a.Channel!);
+            return Ok(new { columns = columns.Select(c => new { key = c.Key, title = c.Title }) });
         }
 
         private void NotifyAssignee(ObaChannel channel, ObaBoardCard card, int? previous)

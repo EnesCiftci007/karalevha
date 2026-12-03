@@ -116,6 +116,41 @@ public class ObaBoardTests(ApiFactory api)
     }
 
     [Fact]
+    public async Task Pano_sutunlari_ozellesir_kaldirilan_sutunun_kartlari_kaybolmaz()
+    {
+        var (owner, member, _, oba) = await Setup();
+        var ch = await Channel(owner, oba, "pano");
+        var start = await member.Get($"/api/obapano/{ch}/kartlar");
+        Assert.Equal(new[] { "Yapılacak", "Yapılıyor", "Bitti" }, start["columns"].AsArray().Select(c => c!["title"]!.GetValue<string>()));
+        Assert.False(start["canManage"].GetValue<bool>());
+
+        var card = (await member.Post($"/api/obapano/{ch}/kartlar", new { title = "Ortada kalan", column = "yapiliyor" }))["id"].GetValue<int>();
+        Assert.Equal(403, (await member.Put($"/api/obapano/{ch}/pano/sutunlar", new { columns = new[] { new { key = (string?)null, title = "X" } } })).Code);
+        Assert.Equal(400, (await owner.Put($"/api/obapano/{ch}/pano/sutunlar", new { columns = Array.Empty<object>() })).Code);
+        Assert.Equal(400, (await owner.Put($"/api/obapano/{ch}/pano/sutunlar", new { columns = new[] { new { key = "uydurma", title = "X" } } })).Code);
+
+        // "Yapılıyor" kaldırılır, "Bitti" yeniden adlandırılır, yeni "Test" eklenir
+        var res = await owner.Put($"/api/obapano/{ch}/pano/sutunlar", new
+        {
+            columns = new object[]
+            {
+                new { key = "yapilacak", title = "Fikirler" },
+                new { key = (string?)null, title = "Test" },
+                new { key = "bitti", title = "Tamam" },
+            },
+        });
+        Assert.True(res.Ok, res.ToString());
+        var board = await member.Get($"/api/obapano/{ch}/kartlar");
+        Assert.Equal(new[] { "Fikirler", "Test", "Tamam" }, board["columns"].AsArray().Select(c => c!["title"]!.GetValue<string>()));
+        var moved = board["items"].AsArray().Single(c => c!["id"]!.GetValue<int>() == card)!;
+        Assert.Equal("yapilacak", moved["column"]!.GetValue<string>()); // ilk sütuna taşındı
+
+        var testKey = board["columns"].AsArray()[1]!["key"]!.GetValue<string>();
+        Assert.True((await member.Put($"/api/obapano/kart/{card}", new { title = "Ortada kalan", column = testKey })).Ok);
+        Assert.Equal(400, (await member.Put($"/api/obapano/kart/{card}", new { title = "Ortada kalan", column = "yapiliyor" })).Code); // artık yok
+    }
+
+    [Fact]
     public async Task Tablo_sutunlarini_yoneten_satirlari_uyeler_duzenler()
     {
         var (owner, member, _, oba) = await Setup();

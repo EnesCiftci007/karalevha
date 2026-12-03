@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type * as signalR from '@microsoft/signalr';
-import { ArrowLeft, ArrowRight, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Columns3, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { api } from '../../services/api';
 import Modal from '../ui/Modal';
 import Field from '../ui/Field';
@@ -25,11 +25,16 @@ interface Person {
   username: string;
 }
 
-const COLUMN_TITLES: Record<string, string> = { yapilacak: 'Yapılacak', yapiliyor: 'Yapılıyor', bitti: 'Bitti' };
+interface Column {
+  key: string;
+  title: string;
+}
 
 /** Görev panosu: kartlar sütunlar arasında sürükle-bırak ya da menüden taşınır */
 export default function PanoKanali({ channelId, obaId, connection }: { channelId: number; obaId: string; connection: signalR.HubConnection | null }) {
-  const [columns, setColumns] = useState<string[]>(['yapilacak', 'yapiliyor', 'bitti']);
+  const [columnDefs, setColumnDefs] = useState<Column[]>([]);
+  const [canManage, setCanManage] = useState(false);
+  const [editingColumns, setEditingColumns] = useState(false);
   const [cards, setCards] = useState<Card[] | null>(null);
   const [canWrite, setCanWrite] = useState(false);
   const [error, setError] = useState('');
@@ -40,9 +45,10 @@ export default function PanoKanali({ channelId, obaId, connection }: { channelId
 
   const load = useCallback(async () => {
     try {
-      const d = await api<{ canWrite: boolean; columns: string[]; items: Card[] }>(`/api/obapano/${channelId}/kartlar`);
+      const d = await api<{ canWrite: boolean; canManage: boolean; columns: Column[]; items: Card[] }>(`/api/obapano/${channelId}/kartlar`);
       setCards(d.items);
-      setColumns(d.columns);
+      setColumnDefs(d.columns);
+      setCanManage(d.canManage);
       setCanWrite(d.canWrite);
       setError('');
     } catch (err) {
@@ -69,6 +75,8 @@ export default function PanoKanali({ channelId, obaId, connection }: { channelId
     await load();
   };
 
+  const columns = columnDefs.map((c) => c.key);
+  const titleOf = (key: string) => columnDefs.find((c) => c.key === key)?.title ?? key;
   const byColumn = (column: string) => (cards ?? []).filter((c) => c.column === column).sort((a, b) => a.position - b.position);
 
   return (
@@ -77,13 +85,21 @@ export default function PanoKanali({ channelId, obaId, connection }: { channelId
       {cards === null && !error ? (
         <p className="text-sm text-tebesir-silik" role="status">Yükleniyor…</p>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <>
+        {canManage && (
+          <div className="flex justify-end mb-3">
+            <button type="button" className="btn-ikincil" onClick={() => setEditingColumns(true)}>
+              <Columns3 className="w-4 h-4" aria-hidden="true" />Sütunlar
+            </button>
+          </div>
+        )}
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-none md:grid-flow-col md:auto-cols-[minmax(14rem,1fr)] overflow-x-auto">
           {columns.map((column, colIndex) => {
             const list = byColumn(column);
             return (
               <section
                 key={column}
-                aria-label={COLUMN_TITLES[column] ?? column}
+                aria-label={titleOf(column)}
                 className={`rounded-lg border bg-levha-yuzey/40 p-2 flex flex-col min-h-[12rem] transition-colors ${dropTarget === column ? 'border-isaret' : 'border-levha-cizgi'}`}
                 onDragOver={(e) => {
                   if (dragging == null) return;
@@ -103,10 +119,10 @@ export default function PanoKanali({ channelId, obaId, connection }: { channelId
               >
                 <header className="flex items-center justify-between px-1.5 h-8">
                   <h3 className="text-sm font-semibold text-tebesir">
-                    {COLUMN_TITLES[column] ?? column} <span className="veri ml-1">{list.length}</span>
+                    {titleOf(column)} <span className="veri ml-1">{list.length}</span>
                   </h3>
                   {canWrite && (
-                    <button type="button" className="btn-sade h-7 px-1.5" aria-label={`${COLUMN_TITLES[column]} sütununa kart ekle`} onClick={() => setForm({ column })}>
+                    <button type="button" className="btn-sade h-7 px-1.5" aria-label={`${titleOf(column)} sütununa kart ekle`} onClick={() => setForm({ column })}>
                       <Plus className="w-4 h-4" />
                     </button>
                   )}
@@ -114,8 +130,8 @@ export default function PanoKanali({ channelId, obaId, connection }: { channelId
                 <ol className="space-y-2 mt-1 flex-1">
                   {list.map((card) => {
                     const actions: ItemMenuAction[] = [{ label: 'Düzenle', icon: Pencil, onSelect: () => setForm({ card, column }) }];
-                    if (colIndex > 0) actions.push({ label: `${COLUMN_TITLES[columns[colIndex - 1]]} sütununa taşı`, icon: ArrowLeft, onSelect: () => void move(card, columns[colIndex - 1]) });
-                    if (colIndex < columns.length - 1) actions.push({ label: `${COLUMN_TITLES[columns[colIndex + 1]]} sütununa taşı`, icon: ArrowRight, onSelect: () => void move(card, columns[colIndex + 1]) });
+                    if (colIndex > 0) actions.push({ label: `${titleOf(columns[colIndex - 1])} sütununa taşı`, icon: ArrowLeft, onSelect: () => void move(card, columns[colIndex - 1]) });
+                    if (colIndex < columns.length - 1) actions.push({ label: `${titleOf(columns[colIndex + 1])} sütununa taşı`, icon: ArrowRight, onSelect: () => void move(card, columns[colIndex + 1]) });
                     actions.push({ label: 'Sil', icon: Trash2, danger: true, onSelect: () => setToDelete(card) });
                     return (
                       <li
@@ -156,6 +172,18 @@ export default function PanoKanali({ channelId, obaId, connection }: { channelId
             );
           })}
         </div>
+        </>
+      )}
+      {editingColumns && (
+        <ColumnsForm
+          channelId={channelId}
+          columns={columnDefs}
+          onClose={() => setEditingColumns(false)}
+          onSaved={() => {
+            setEditingColumns(false);
+            void load();
+          }}
+        />
       )}
       {!canWrite && cards !== null && <p className="mt-3 text-xs text-tebesir-silik">Kart eklemek ve taşımak için obaya katıl.</p>}
 
@@ -164,6 +192,7 @@ export default function PanoKanali({ channelId, obaId, connection }: { channelId
           channelId={channelId}
           obaId={obaId}
           column={form.column}
+          columnTitle={titleOf(form.column)}
           card={form.card}
           onClose={() => setForm(null)}
           onSaved={() => {
@@ -190,8 +219,8 @@ export default function PanoKanali({ channelId, obaId, connection }: { channelId
   );
 }
 
-function CardForm({ channelId, obaId, column, card, onClose, onSaved }: {
-  channelId: number; obaId: string; column: string; card?: Card; onClose: () => void; onSaved: () => void;
+function CardForm({ channelId, obaId, column, columnTitle, card, onClose, onSaved }: {
+  channelId: number; obaId: string; column: string; columnTitle: string; card?: Card; onClose: () => void; onSaved: () => void;
 }) {
   const [title, setTitle] = useState(card?.title ?? '');
   const [description, setDescription] = useState(card?.description ?? '');
@@ -227,7 +256,7 @@ function CardForm({ channelId, obaId, column, card, onClose, onSaved }: {
   };
 
   return (
-    <Modal title={card ? 'Kartı düzenle' : `${COLUMN_TITLES[column] ?? ''} sütununa kart ekle`} onClose={() => !busy && onClose()}>
+    <Modal title={card ? 'Kartı düzenle' : `${columnTitle} sütununa kart ekle`} onClose={() => !busy && onClose()}>
       <form onSubmit={submit} className="p-5 space-y-4">
         <Field id="kart-baslik" label="Başlık">
           <input id="kart-baslik" autoFocus required maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} className="girdi" placeholder="Ör. Gövdeyi bas" />
@@ -250,6 +279,60 @@ function CardForm({ channelId, obaId, column, card, onClose, onSaved }: {
         <div className="flex justify-end gap-3">
           <button type="button" onClick={onClose} disabled={busy} className="btn-ikincil">Vazgeç</button>
           <button type="submit" disabled={busy || !title.trim()} className="btn-ana">{busy ? 'Kaydediliyor…' : 'Kaydet'}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/** Kanalı yöneten: sütunları adlandır, sırala, ekle, kaldır. Kaldırılan sütundaki kartlar ilk sütuna geçer. */
+function ColumnsForm({ channelId, columns, onClose, onSaved }: { channelId: number; columns: Column[]; onClose: () => void; onSaved: () => void }) {
+  const [list, setList] = useState<{ key: string | null; title: string }[]>(columns.map((c) => ({ ...c })));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const swap = (i: number, j: number) => setList((l) => {
+    const next = [...l];
+    [next[i], next[j]] = [next[j], next[i]];
+    return next;
+  });
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      await api(`/api/obapano/${channelId}/pano/sutunlar`, { method: 'PUT', body: JSON.stringify({ columns: list.map((c) => ({ key: c.key, title: c.title.trim() })) }) });
+      onSaved();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Sütunlar kaydedilemedi.');
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal title="Panonun sütunları" onClose={() => !busy && onClose()}>
+      <form onSubmit={submit} className="p-5 space-y-4">
+        <p className="text-sm text-tebesir-soluk">Soldan sağa bu sırayla görünür. Kaldırdığın sütundaki kartlar ilk sütuna taşınır.</p>
+        <ol className="space-y-2">
+          {list.map((c, i) => (
+            <li key={c.key ?? `yeni-${i}`} className="flex items-center gap-1.5">
+              <input aria-label={`${i + 1}. sütunun adı`} value={c.title} maxLength={30} onChange={(e) => setList((l) => l.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)))} className="girdi flex-1" />
+              <button type="button" className="btn-sade h-9 px-1.5" disabled={i === 0} onClick={() => swap(i, i - 1)} aria-label={`${i + 1}. sütunu sola al`}><ArrowUp className="w-4 h-4" /></button>
+              <button type="button" className="btn-sade h-9 px-1.5" disabled={i === list.length - 1} onClick={() => swap(i, i + 1)} aria-label={`${i + 1}. sütunu sağa al`}><ArrowDown className="w-4 h-4" /></button>
+              <button type="button" className="btn-sade h-9 px-1.5" disabled={list.length === 1} onClick={() => setList((l) => l.filter((_, j) => j !== i))} aria-label={`${i + 1}. sütunu kaldır`}><X className="w-4 h-4" /></button>
+            </li>
+          ))}
+        </ol>
+        {list.length < 8 && (
+          <button type="button" className="btn-ikincil" onClick={() => setList((l) => [...l, { key: null, title: '' }])}>
+            <Plus className="w-4 h-4" aria-hidden="true" />Sütun ekle
+          </button>
+        )}
+        {error && <p className="text-sm text-hata" role="alert">{error}</p>}
+        <div className="flex justify-end gap-3">
+          <button type="button" onClick={onClose} disabled={busy} className="btn-ikincil">Vazgeç</button>
+          <button type="submit" disabled={busy || list.some((c) => !c.title.trim())} className="btn-ana">{busy ? 'Kaydediliyor…' : 'Kaydet'}</button>
         </div>
       </form>
     </Modal>
