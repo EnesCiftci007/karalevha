@@ -656,6 +656,10 @@ namespace Karalevha.API.Migrations
                     b.Property<int?>("CreatedById")
                         .HasColumnType("integer");
 
+                    b.Property<string>("Desk")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
                     b.Property<bool>("IsPrivate")
                         .HasColumnType("boolean");
 
@@ -710,6 +714,35 @@ namespace Karalevha.API.Migrations
                         .IsUnique();
 
                     b.ToTable("ObaChannelMembers");
+                });
+
+            modelBuilder.Entity("Karalevha.API.Models.ObaChannelRoleRule", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ChannelId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Mode")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)");
+
+                    b.Property<int>("RoleId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RoleId");
+
+                    b.HasIndex("ChannelId", "RoleId")
+                        .IsUnique();
+
+                    b.ToTable("ObaChannelRoleRules");
                 });
 
             modelBuilder.Entity("Karalevha.API.Models.ObaMember", b =>
@@ -1687,6 +1720,25 @@ namespace Karalevha.API.Migrations
                     b.Navigation("Channel");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Karalevha.API.Models.ObaChannelRoleRule", b =>
+                {
+                    b.HasOne("Karalevha.API.Models.ObaChannel", "Channel")
+                        .WithMany()
+                        .HasForeignKey("ChannelId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Karalevha.API.Models.ObaRole", "Role")
+                        .WithMany()
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Channel");
+
+                    b.Navigation("Role");
                 });
 
             modelBuilder.Entity("Karalevha.API.Models.ObaMember", b =>

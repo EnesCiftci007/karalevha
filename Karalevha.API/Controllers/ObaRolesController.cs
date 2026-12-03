@@ -14,7 +14,7 @@ namespace Karalevha.API.Controllers
     /// </summary>
     [Route("api/obaroller")]
     [ApiController]
-    public class ObaRolesController(AppDbContext db, ObaAccess access, NotificationService notifications) : ControllerBase
+    public class ObaRolesController(AppDbContext db, ObaAccess access, NotificationService notifications, ChannelAccessGuard guard) : ControllerBase
     {
         private const int MaxRoles = 20;
         private static readonly Regex Hex = new("^#[0-9a-fA-F]{6}$", RegexOptions.Compiled);
@@ -140,8 +140,9 @@ namespace Karalevha.API.Controllers
             if (role == null) return NotFound(new { message = "Rol bulunamadı." });
             var (_, error) = await OwnedOba(role.ObaId);
             if (error != null) return error;
-            db.ObaRoles.Remove(role); // atamalar veritabanında kendiliğinden silinir
+            db.ObaRoles.Remove(role); // atamalar ve kanal kuralları veritabanında kendiliğinden silinir
             await db.SaveChangesAsync();
+            await guard.RecheckObaAsync(role.ObaId);
             return Ok(new { success = true });
         }
 
@@ -171,6 +172,7 @@ namespace Karalevha.API.Controllers
             if (added.Count > 0)
                 notifications.Add(userId, UserId, $"{oba.Name} obasında sana rol verildi: {string.Join(", ", added.Select(r => r.Name))}", $"/e-oba/{obaId}");
             await db.SaveChangesAsync();
+            await guard.RecheckObaAsync(obaId); // rolle gizlenen kanalı dinliyorsa çıkar
             return Ok(new { roleIds = wanted });
         }
     }

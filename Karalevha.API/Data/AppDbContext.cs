@@ -42,6 +42,7 @@ namespace Karalevha.API.Data
         public DbSet<Filament> Filaments { get; set; }
         public DbSet<ObaRole> ObaRoles { get; set; }
         public DbSet<ObaMemberRole> ObaMemberRoles { get; set; }
+        public DbSet<ObaChannelRoleRule> ObaChannelRoleRules { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -110,6 +111,9 @@ namespace Karalevha.API.Data
             modelBuilder.Entity<ObaMemberRole>().HasIndex(a => new { a.ObaId, a.UserId });
             modelBuilder.Entity<ObaMemberRole>().HasOne(a => a.Role).WithMany().HasForeignKey(a => a.RoleId).OnDelete(DeleteBehavior.Cascade);
             modelBuilder.Entity<ObaMemberRole>().HasOne(a => a.User).WithMany().HasForeignKey(a => a.UserId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<ObaChannelRoleRule>().HasIndex(r => new { r.ChannelId, r.RoleId }).IsUnique();
+            modelBuilder.Entity<ObaChannelRoleRule>().HasOne(r => r.Channel).WithMany().HasForeignKey(r => r.ChannelId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<ObaChannelRoleRule>().HasOne(r => r.Role).WithMany().HasForeignKey(r => r.RoleId).OnDelete(DeleteBehavior.Cascade);
             modelBuilder.Entity<ObaMemberRole>().HasOne<Oba>().WithMany().HasForeignKey(a => a.ObaId).OnDelete(DeleteBehavior.Cascade);
 
             modelBuilder.Entity<MarketOrder>().HasOne(o => o.Filament).WithMany().HasForeignKey(o => o.FilamentId).OnDelete(DeleteBehavior.SetNull);

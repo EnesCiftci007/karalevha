@@ -42,6 +42,7 @@ namespace Karalevha.API.Controllers
             c.Name,
             c.Type,
             c.Category,
+            c.Desk,
             c.IsPrivate,
             CanManage = manageAll || ObaAccess.CanManage(c, userId),
         };
@@ -98,6 +99,8 @@ namespace Karalevha.API.Controllers
             public string? Category { get; set; }
             public bool IsPrivate { get; set; }
             public List<int>? MemberIds { get; set; }
+            /// <summary>Bölüm içindeki masa (isteğe bağlı)</summary>
+            public string? Desk { get; set; }
             /// <summary>Yalnızca açarken: text (sohbet), duyuru, pano, tablo. Sonradan değişmez.</summary>
             public string? Type { get; set; }
         }
@@ -113,6 +116,12 @@ namespace Karalevha.API.Controllers
                 else if (char.IsWhiteSpace(ch) || ch == '.') sb.Append('-');
             }
             return Regex.Replace(sb.ToString(), "-{2,}", "-").Trim('-');
+        }
+
+        private static string? CleanDesk(string? desk)
+        {
+            var d = Regex.Replace(desk?.Trim() ?? string.Empty, @"\s+", " ");
+            return d.Length == 0 ? null : d.Length > 40 ? d[..40] : d;
         }
 
         private static string? CleanCategory(string? category)
@@ -177,6 +186,7 @@ namespace Karalevha.API.Controllers
             {
                 Name = name,
                 Type = type,
+                Desk = CleanDesk(dto.Desk),
                 TableColumns = type == ObaChannelTypes.Table ? ObaChannelTypes.DefaultTableColumns.ToList() : new(),
                 Category = category,
                 ObaId = obaId,
@@ -231,6 +241,7 @@ namespace Karalevha.API.Controllers
                 channel.Id,
                 channel.Name,
                 channel.Category,
+                channel.Desk,
                 channel.IsPrivate,
                 CanManage = await _access.CanManageAsync(channel, userId),
                 CreatedBy = createdBy,
@@ -256,6 +267,7 @@ namespace Karalevha.API.Controllers
 
             channel.Name = name;
             channel.Category = category;
+            channel.Desk = CleanDesk(dto.Desk);
             channel.IsPrivate = dto.IsPrivate;
 
             var current = await _context.ObaChannelMembers.Where(m => m.ChannelId == channelId).ToListAsync();
@@ -280,6 +292,54 @@ namespace Karalevha.API.Controllers
             // Gizlendi ya da kişi listesinden çıkarılan varsa açık bağlantıları gruptan çıkar
             await _guard.RecheckChannelsAsync(new[] { channelId });
             return Ok(ToDto(channel, userId, await _access.CanManageAsync(channel, userId)));
+        }
+
+        public class RoleRuleDto
+        {
+            public int RoleId { get; set; }
+            /// <summary>goster, salt-okunur ya da gizle; boşsa kural kalkar</summary>
+            public string? Mode { get; set; }
+        }
+
+        public class RoleRulesDto
+        {
+            public List<RoleRuleDto> Rules { get; set; } = new();
+        }
+
+        // GET: api/obachannels/kanal/{channelId}/roller   — kanalın rol izinleri (kanalı yönetenler)
+        [HttpGet("kanal/{channelId:int}/roller")]
+        [Authorize]
+        public async Task<IActionResult> GetRoleRules(int channelId)
+        {
+            var channel = await _context.ObaChannels.Include(c => c.Oba).FirstOrDefaultAsync(c => c.Id == channelId);
+            if (channel?.Oba == null) return NotFound(new { message = "Kanal bulunamadı" });
+            if (!await _access.CanManageAsync(channel, UserId)) return StatusCode(403, new { message = "Rol izinlerini kanalı yönetenler görür." });
+            var rules = await _context.ObaChannelRoleRules.AsNoTracking().Where(r => r.ChannelId == channelId)
+                .Select(r => new { r.RoleId, r.Mode }).ToListAsync();
+            return Ok(rules);
+        }
+
+        // PUT: api/obachannels/kanal/{channelId}/roller   — verilen liste olur; açık bağlantılar yeniden kontrol edilir
+        [HttpPut("kanal/{channelId:int}/roller")]
+        [Authorize]
+        public async Task<IActionResult> SetRoleRules(int channelId, RoleRulesDto dto)
+        {
+            var channel = await _context.ObaChannels.Include(c => c.Oba).FirstOrDefaultAsync(c => c.Id == channelId);
+            if (channel?.Oba == null) return NotFound(new { message = "Kanal bulunamadı" });
+            if (!await _access.CanManageAsync(channel, UserId)) return StatusCode(403, new { message = "Rol izinlerini kanalı yönetenler değiştirir." });
+
+            var wanted = (dto.Rules ?? new()).Where(r => !string.IsNullOrEmpty(r.Mode)).ToList();
+            if (wanted.Any(r => !ObaChannelRoleRule.Modes.Contains(r.Mode))) return BadRequest(new { message = "Geçersiz izin." });
+            if (wanted.GroupBy(r => r.RoleId).Any(g => g.Count() > 1)) return BadRequest(new { message = "Bir rol iki kez yazılmış." });
+            var roleIds = wanted.Select(r => r.RoleId).ToList();
+            if (await _context.ObaRoles.CountAsync(r => r.ObaId == channel.ObaId && roleIds.Contains(r.Id)) != roleIds.Count)
+                return BadRequest(new { message = "Rollerden biri bu obaya ait değil." });
+
+            _context.ObaChannelRoleRules.RemoveRange(_context.ObaChannelRoleRules.Where(r => r.ChannelId == channelId));
+            foreach (var r in wanted) _context.ObaChannelRoleRules.Add(new ObaChannelRoleRule { ChannelId = channelId, RoleId = r.RoleId, Mode = r.Mode! });
+            await _context.SaveChangesAsync();
+            await _guard.RecheckChannelsAsync(new[] { channelId }); // gizlenen kanalı dinleyenler çıkar
+            return Ok(wanted.Select(r => new { r.RoleId, r.Mode }));
         }
 
         // DELETE: api/obachannels/kanal/{channelId}

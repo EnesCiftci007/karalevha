@@ -108,11 +108,9 @@ namespace Karalevha.API.Controllers
 
             // Kanalı görebilen oba içindekilere bildirim
             var oba = a.Channel!.Oba!;
-            var readers = a.Channel.IsPrivate
-                ? (await access.PrivateChannelReadersAsync(a.Channel)).ToList()
-                : await db.ObaMembers.Where(m => m.ObaId == oba.Id).Select(m => m.UserId).Take(1000).ToListAsync();
-            if (!readers.Contains(oba.OwnerId)) readers.Add(oba.OwnerId);
-            foreach (var reader in readers.Distinct())
+            var candidates = await db.ObaMembers.Where(m => m.ObaId == oba.Id).Select(m => m.UserId).Take(1000).ToListAsync();
+            candidates.Add(oba.OwnerId);
+            foreach (var reader in await access.ReadersAmongAsync(a.Channel, candidates))
                 notifications.Add(reader, UserId, $"{oba.Name} obasında yeni duyuru: {title}", $"/e-oba/{oba.Id}?kanal={channelId}");
 
             await db.SaveChangesAsync();

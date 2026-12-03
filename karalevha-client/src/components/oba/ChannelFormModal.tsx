@@ -11,6 +11,8 @@ export interface ChannelSummary {
   name: string;
   type: string;
   category: string;
+  /** Bölümün içindeki masa (isteğe bağlı ara grup) */
+  desk?: string | null;
   isPrivate: boolean;
   canManage: boolean;
 }
@@ -20,6 +22,7 @@ export interface ChannelDetail {
   id: number;
   name: string;
   category: string;
+  desk?: string | null;
   isPrivate: boolean;
   canManage: boolean;
   createdBy: string | null;
@@ -54,6 +57,8 @@ interface ChannelFormModalProps {
   userId: number;
   /** Obadaki metin kanalı bölümleri (büyük harfle, sunucudaki gibi) */
   categories: string[];
+  /** Obadaki masalar (öneri listesi) */
+  desks?: string[];
   /** Bölümün yanındaki + ile açıldıysa o bölüm seçili gelir */
   initialCategory?: string;
   /** Düzenlemede kanalın şimdiki hâli */
@@ -63,10 +68,34 @@ interface ChannelFormModalProps {
 }
 
 /** Kanal aç / düzenle: ad, bölüm, kimlerin göreceği ve gizli kanalın kişileri. */
-export default function ChannelFormModal({ obaId, userId, categories, initialCategory, channel, onSaved, onClose }: ChannelFormModalProps) {
+export default function ChannelFormModal({ obaId, userId, categories, desks = [], initialCategory, channel, onSaved, onClose }: ChannelFormModalProps) {
   const editing = !!channel;
   const [name, setName] = useState(channel?.name ?? '');
   const [category, setCategory] = useState(channel?.category ?? initialCategory ?? categories[0] ?? 'METİN KANALLARI');
+  const [desk, setDesk] = useState(channel?.desk ?? '');
+  const [roles, setRoles] = useState<{ id: number; name: string; color: string }[]>([]);
+  const [rules, setRules] = useState<Record<number, string>>({});
+  const [rulesLoaded, setRulesLoaded] = useState(false);
+
+  // Düzenlerken: obanın rolleri ve bu kanaldaki izinleri (kanalı yönetenler görür)
+  useEffect(() => {
+    if (!channel) return;
+    let cancelled = false;
+    Promise.all([
+      api<{ roles: { id: number; name: string; color: string }[] }>(`/api/obaroller/${obaId}`),
+      api<{ roleId: number; mode: string }[]>(`/api/obachannels/kanal/${channel.id}/roller`),
+    ])
+      .then(([r, list]) => {
+        if (cancelled) return;
+        setRoles(r.roles);
+        setRules(Object.fromEntries(list.map((x) => [x.roleId, x.mode])));
+        setRulesLoaded(true);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [obaId, channel]);
   const [newCategory, setNewCategory] = useState('');
   const [isPrivate, setIsPrivate] = useState(channel?.isPrivate ?? false);
   const [type, setType] = useState<ChannelType>('text');
@@ -118,12 +147,19 @@ export default function ChannelFormModal({ obaId, userId, categories, initialCat
         name,
         category: chosenCategory,
         isPrivate,
+        desk: desk.trim(),
         memberIds: isPrivate ? [...selected] : [],
         ...(editing ? {} : { type }),
       });
       const saved = editing
         ? await api<ChannelSummary>(`/api/obachannels/kanal/${channel!.id}`, { method: 'PUT', body })
         : await api<ChannelSummary>(`/api/obachannels/${obaId}`, { method: 'POST', body });
+      if (editing && rulesLoaded) {
+        await api(`/api/obachannels/kanal/${channel!.id}/roller`, {
+          method: 'PUT',
+          body: JSON.stringify({ rules: Object.entries(rules).filter(([, mode]) => mode).map(([roleId, mode]) => ({ roleId: Number(roleId), mode })) }),
+        });
+      }
       onSaved(saved);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Kanal kaydedilemedi.');
@@ -182,6 +218,36 @@ export default function ChannelFormModal({ obaId, userId, categories, initialCat
             />
           )}
         </Field>
+
+        <Field id="kanal-masa" label="Masa" note="isteğe bağlı" hint="Bölümün içinde kanalları bir arada toplar, ör. Mekanik ekip.">
+          <input id="kanal-masa" list="kanal-masalar" value={desk} maxLength={40} onChange={(e) => setDesk(e.target.value)} className="girdi" />
+          <datalist id="kanal-masalar">{desks.map((d) => <option key={d} value={d} />)}</datalist>
+        </Field>
+
+        {editing && rulesLoaded && roles.length > 0 && (
+          <fieldset>
+            <legend className="alan-etiketi">Rol izinleri</legend>
+            <p className="text-xs text-tebesir-silik mb-2">Rollerden biri “Göster” diyorsa o kazanır. Kurucu ve kanalı açan bu kurallardan etkilenmez.</p>
+            <ul className="space-y-1.5">
+              {roles.map((r) => (
+                <li key={r.id} className="flex items-center gap-2">
+                  <span className="flex-1 min-w-0 text-sm truncate" style={{ color: r.color }}>{r.name}</span>
+                  <select
+                    aria-label={`${r.name} rolünün bu kanaldaki izni`}
+                    value={rules[r.id] ?? ''}
+                    onChange={(e) => setRules((prev) => ({ ...prev, [r.id]: e.target.value }))}
+                    className="girdi h-9 w-40"
+                  >
+                    <option value="">Varsayılan</option>
+                    <option value="goster">Göster</option>
+                    <option value="salt-okunur">Salt okunur</option>
+                    <option value="gizle">Gizle</option>
+                  </select>
+                </li>
+              ))}
+            </ul>
+          </fieldset>
+        )}
 
         <fieldset>
           <legend className="alan-etiketi">Kimler görebilir</legend>

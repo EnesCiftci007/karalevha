@@ -10,6 +10,9 @@ namespace Karalevha.API.Services
     /// Açık oba: herkes okur, üyeler (ve kurucu) yazar. Üyelik "Katıl" ile alınır.
     /// Gizli oba: okumak ve yazmak üyelik (ya da kuruculuk) ister.
     /// Gizli kanal: yukarıdakine ek olarak yalnızca oba kurucusu, kanalı açan kişi ve kanala eklenenler.
+    /// Rol izinleri (ObaChannelRoleRule) bunun üstüne uygulanır: "goster" gizli kanalı açar, "gizle" kanalı
+    /// saklar, "salt-okunur" yazmayı kapatır; rollerden biri "goster" diyorsa o kazanır. Kurucu ve kanalı açan
+    /// kurallardan etkilenmez.
     /// </summary>
     public class ObaAccess
     {
@@ -25,31 +28,82 @@ namespace Karalevha.API.Services
             userId != null && (oba.OwnerId == userId ||
                 await _context.ObaMembers.AnyAsync(m => m.ObaId == oba.Id && m.UserId == userId));
 
+        /// <summary>Kişinin bu kanaldaki rol kurallarının modları</summary>
+        private Task<List<string>> RuleModesAsync(int channelId, int userId) =>
+            _context.ObaChannelRoleRules.AsNoTracking()
+                .Where(r => r.ChannelId == channelId && _context.ObaMemberRoles.Any(a => a.RoleId == r.RoleId && a.UserId == userId))
+                .Select(r => r.Mode).ToListAsync();
+
         /// <summary>Kanalı okuyabilir / yazabilir mi? Kanalın Oba'sı yüklenmiş olmalı.</summary>
         public async Task<(bool CanRead, bool CanWrite)> ChannelAsync(ObaChannel channel, int? userId)
         {
             var oba = channel.Oba ?? throw new InvalidOperationException("Kanalın obası yüklenmedi.");
+            var inside = await IsInsideAsync(oba, userId);
 
-            if (!channel.IsPrivate)
+            (bool, bool) basic;
+            if (!channel.IsPrivate) basic = (inside || !oba.IsPrivate, inside);
+            else if (!inside) return (false, false);
+            else
             {
-                var inside = await IsInsideAsync(oba, userId);
-                return (inside || !oba.IsPrivate, inside);
+                var allowed = oba.OwnerId == userId || channel.CreatedById == userId ||
+                    await _context.ObaChannelMembers.AnyAsync(m => m.ChannelId == channel.Id && m.UserId == userId);
+                basic = (allowed, allowed);
             }
 
-            if (userId == null || !await IsInsideAsync(oba, userId)) return (false, false);
-            var allowed = oba.OwnerId == userId || channel.CreatedById == userId ||
-                await _context.ObaChannelMembers.AnyAsync(m => m.ChannelId == channel.Id && m.UserId == userId);
-            return (allowed, allowed);
+            // Rol kuralları yalnızca obanın içindekilere; kurucu ve kanalı açan etkilenmez
+            if (!inside || userId == null || oba.OwnerId == userId || channel.CreatedById == userId) return basic;
+            var modes = await RuleModesAsync(channel.Id, userId.Value);
+            if (modes.Contains(ObaChannelRoleRule.Show)) return (true, true);
+            if (modes.Contains(ObaChannelRoleRule.Hide)) return (false, false);
+            if (modes.Contains(ObaChannelRoleRule.ReadOnly)) return (basic.Item1, false);
+            return basic;
         }
 
-        /// <summary>Obada kişinin görebileceği kanallar (gizli kanallar süzülmüş).</summary>
+        /// <summary>Obada kişinin görebileceği kanallar (gizli ve rolle saklanan kanallar süzülmüş).</summary>
         public IQueryable<ObaChannel> VisibleChannels(Oba oba, int? userId)
         {
             var isOwner = userId != null && oba.OwnerId == userId;
+            var uid = userId ?? -1;
+            var myRoles = _context.ObaMemberRoles.Where(a => a.ObaId == oba.Id && a.UserId == uid).Select(a => a.RoleId);
             return _context.ObaChannels.Where(c => c.ObaId == oba.Id && (
-                !c.IsPrivate || isOwner ||
-                (userId != null && (c.CreatedById == userId ||
-                    _context.ObaChannelMembers.Any(m => m.ChannelId == c.Id && m.UserId == userId)))));
+                isOwner || c.CreatedById == uid ||
+                _context.ObaChannelRoleRules.Any(r => r.ChannelId == c.Id && r.Mode == ObaChannelRoleRule.Show && myRoles.Contains(r.RoleId)) ||
+                (!_context.ObaChannelRoleRules.Any(r => r.ChannelId == c.Id && r.Mode == ObaChannelRoleRule.Hide && myRoles.Contains(r.RoleId)) &&
+                    (!c.IsPrivate || _context.ObaChannelMembers.Any(m => m.ChannelId == c.Id && m.UserId == uid)))));
+        }
+
+        /// <summary>
+        /// Verilen kişilerden kanalı okuyabilenler (bildirimler: bahsetme, duyuru). ChannelAsync ile aynı kural,
+        /// kişi kişi değil toplu sorguyla.
+        /// </summary>
+        public async Task<HashSet<int>> ReadersAmongAsync(ObaChannel channel, IEnumerable<int> candidates)
+        {
+            var oba = channel.Oba!;
+            var ids = candidates.Distinct().ToList();
+            var members = (await _context.ObaMembers.Where(m => m.ObaId == oba.Id && ids.Contains(m.UserId)).Select(m => m.UserId).ToListAsync()).ToHashSet();
+            if (ids.Contains(oba.OwnerId)) members.Add(oba.OwnerId);
+
+            HashSet<int> readers;
+            if (!channel.IsPrivate) readers = oba.IsPrivate ? new HashSet<int>(members) : new HashSet<int>(ids);
+            else
+            {
+                readers = (await _context.ObaChannelMembers.Where(m => m.ChannelId == channel.Id && ids.Contains(m.UserId)).Select(m => m.UserId).ToListAsync())
+                    .Where(members.Contains).ToHashSet();
+                if (members.Contains(oba.OwnerId)) readers.Add(oba.OwnerId);
+                if (channel.CreatedById is int creator && members.Contains(creator)) readers.Add(creator);
+            }
+
+            var rules = await _context.ObaChannelRoleRules.AsNoTracking().Where(r => r.ChannelId == channel.Id)
+                .SelectMany(r => _context.ObaMemberRoles.Where(a => a.RoleId == r.RoleId && ids.Contains(a.UserId)).Select(a => new { a.UserId, r.Mode }))
+                .ToListAsync();
+            foreach (var group in rules.GroupBy(r => r.UserId))
+            {
+                var uid = group.Key;
+                if (!members.Contains(uid) || uid == oba.OwnerId || uid == channel.CreatedById) continue;
+                if (group.Any(r => r.Mode == ObaChannelRoleRule.Show)) readers.Add(uid);
+                else if (group.Any(r => r.Mode == ObaChannelRoleRule.Hide)) readers.Remove(uid);
+            }
+            return readers;
         }
 
         /// <summary>Kanalın adını, kişilerini değiştirebilir ya da silebilir mi: oba kurucusu veya kanalı açan.</summary>
@@ -78,12 +132,17 @@ namespace Karalevha.API.Services
             return (await ChannelAsync(channel, userId)).CanRead;
         }
 
-        /// <summary>Gizli kanalı okuyabilen kişiler (bahsetme bildirimleri için).</summary>
+        /// <summary>Gizli kanalı okuyabilen kişiler: eklenenler, kurucu, açan ve "goster" rolü olanlar</summary>
         public async Task<HashSet<int>> PrivateChannelReadersAsync(ObaChannel channel)
         {
             var ids = await _context.ObaChannelMembers.Where(m => m.ChannelId == channel.Id).Select(m => m.UserId).ToListAsync();
             var set = new HashSet<int>(ids) { channel.Oba!.OwnerId };
             if (channel.CreatedById is int creator) set.Add(creator);
+            var granted = await _context.ObaChannelRoleRules.Where(r => r.ChannelId == channel.Id && r.Mode == ObaChannelRoleRule.Show)
+                .SelectMany(r => _context.ObaMemberRoles.Where(a => a.RoleId == r.RoleId).Select(a => a.UserId))
+                .Where(u => _context.ObaMembers.Any(m => m.ObaId == channel.ObaId && m.UserId == u))
+                .ToListAsync();
+            set.UnionWith(granted);
             return set;
         }
     }

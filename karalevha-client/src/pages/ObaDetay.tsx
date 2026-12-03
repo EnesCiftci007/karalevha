@@ -614,11 +614,14 @@ export default function ObaDetay() {
                 )}
               </div>
               <ul className="space-y-0.5">
-                {list.map((channel) => {
+                {[...list].sort((a, b) => (a.desk ?? '').localeCompare(b.desk ?? '', 'tr')).map((channel, i, sorted) => {
                   const active = activeChannel?.id === channel.id;
                   const Icon = channelIcon(channel);
+                  // Masa başlığı: masanın ilk kanalından önce
+                  const deskStarts = !!channel.desk && channel.desk !== sorted[i - 1]?.desk;
                   return (
-                    <li key={channel.id}>
+                    <li key={channel.id} className={channel.desk ? 'pl-3' : ''}>
+                      {deskStarts && <p className="-ml-1 mt-2 mb-0.5 px-2 text-xs font-medium text-tebesir-silik truncate">{channel.desk}</p>}
                       <button
                         onClick={() => selectChannel(channel)}
                         aria-current={active ? 'page' : undefined}
@@ -990,6 +993,7 @@ export default function ObaDetay() {
           obaId={id!}
           userId={user.id}
           categories={textCategories}
+          desks={[...new Set(channels.map((c) => c.desk).filter((d): d is string => !!d))]}
           initialCategory={channelForm.category}
           channel={channelForm.channel}
           onClose={() => setChannelForm(null)}

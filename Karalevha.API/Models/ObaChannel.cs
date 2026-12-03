@@ -20,6 +20,10 @@ namespace Karalevha.API.Models
         [MaxLength(50)]
         public string Category { get; set; } = "METİN KANALLARI";
 
+        /// <summary>Bölümün (çadırın) içindeki masa: kanalları bir arada toplayan isteğe bağlı ara grup</summary>
+        [MaxLength(40)]
+        public string? Desk { get; set; }
+
         public int ObaId { get; set; }
         
         [ForeignKey("ObaId")]

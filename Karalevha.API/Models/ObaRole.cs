@@ -32,6 +32,27 @@ namespace Karalevha.API.Models
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     }
 
+    /// <summary>
+    /// Kanalda bir rolün izni: "goster" (gizli kanalı da görür ve yazar), "salt-okunur" (okur, yazamaz),
+    /// "gizle" (kanalı görmez). Kişinin rollerinden biri "goster" diyorsa o kazanır. Kurucu ve kanalı açan etkilenmez.
+    /// </summary>
+    public class ObaChannelRoleRule
+    {
+        public const string Show = "goster";
+        public const string ReadOnly = "salt-okunur";
+        public const string Hide = "gizle";
+        public static readonly string[] Modes = { Show, ReadOnly, Hide };
+
+        public int Id { get; set; }
+        public int ChannelId { get; set; }
+        public ObaChannel? Channel { get; set; }
+        public int RoleId { get; set; }
+        public ObaRole? Role { get; set; }
+
+        [Required, MaxLength(12)]
+        public string Mode { get; set; } = Show;
+    }
+
     public class ObaMemberRole
     {
         public int Id { get; set; }

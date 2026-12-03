@@ -41,16 +41,8 @@ namespace Karalevha.API.Controllers
             var ids = await SocialController.MentionedUserIds(_context, content);
             if (ids.Count == 0) return;
             var oba = channel.Oba!;
-            if (channel.IsPrivate)
-            {
-                var readers = await _access.PrivateChannelReadersAsync(channel);
-                ids = ids.Where(readers.Contains).ToList();
-            }
-            else if (oba.IsPrivate)
-            {
-                var members = await _context.ObaMembers.Where(m => m.ObaId == oba.Id).Select(m => m.UserId).ToListAsync();
-                ids = ids.Where(id => id == oba.OwnerId || members.Contains(id)).ToList();
-            }
+            var readers = await _access.ReadersAmongAsync(channel, ids);
+            ids = ids.Where(readers.Contains).ToList();
             var author = CurrentUser.NameOf(User);
             foreach (var id in ids)
                 _notifications.Add(id, authorId, $"{author}, {oba.Name} obasında #{channel.Name} kanalında senden bahsetti.", $"/e-oba/{oba.Id}");
