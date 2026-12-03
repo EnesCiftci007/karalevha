@@ -20,7 +20,7 @@ export interface Post {
   createdAt: string;
   editedAt?: string | null;
   tags?: string[];
-  user: { id: number; username: string; avatarSeed: string; avatarUrl?: string | null };
+  user: { id: number; username: string; avatarSeed: string; avatarUrl?: string | null; badge?: string | null };
   /** /uploads/posts/... adresleri (en fazla 4) */
   images?: string[];
   /** Alıntılanan gönderi (silindiyse null) */
@@ -222,6 +222,7 @@ export interface CommentItem {
   userId: number;
   username: string;
   avatarUrl?: string | null;
+  badge?: string | null;
   /** Yanıtsa ana yorum (tek seviye) */
   parentId?: number | null;
   likes: number;

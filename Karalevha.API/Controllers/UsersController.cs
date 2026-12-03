@@ -71,6 +71,7 @@ namespace Karalevha.API.Controllers
                 JoinedAt = user.CreatedAt,
                 user.Bio,
                 user.Website,
+                user.Badge,
                 AvatarUrl = user.AvatarPath,
                 user.Interests,
                 user.Role,

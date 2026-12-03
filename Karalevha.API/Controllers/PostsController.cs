@@ -46,7 +46,7 @@ namespace Karalevha.API.Controllers
                 p.EditedAt,
                 p.Tags,
                 p.Images,
-                User = new { p.User!.Id, p.User.Username, p.User.AvatarSeed, AvatarUrl = p.User.AvatarPath },
+                User = new { p.User!.Id, p.User.Username, p.User.AvatarSeed, AvatarUrl = p.User.AvatarPath, p.User.Badge },
                 Quoted = p.QuotedPost == null ? null : new
                 {
                     p.QuotedPost.Id,

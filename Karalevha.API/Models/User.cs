@@ -35,6 +35,10 @@ namespace Karalevha.API.Models
         [MaxLength(200)]
         public string? AvatarPath { get; set; }
 
+        /// <summary>Kulüp yöneticisinin verdiği kısa rozet (ör. "Maker", "Mentor"); profilde ve gönderilerde görünür</summary>
+        [MaxLength(24)]
+        public string? Badge { get; set; }
+
         /// <summary>Profildeki kişisel bağlantı (portfolyo, GitHub vb.; http/https)</summary>
         [MaxLength(200)]
         public string? Website { get; set; }

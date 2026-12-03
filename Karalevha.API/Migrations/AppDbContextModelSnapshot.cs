@@ -1390,6 +1390,10 @@ namespace Karalevha.API.Migrations
                     b.Property<string>("AvatarSeed")
                         .HasColumnType("text");
 
+                    b.Property<string>("Badge")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
                     b.Property<DateTime?>("BannedUntil")
                         .HasColumnType("timestamp with time zone");
 

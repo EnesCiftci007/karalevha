@@ -12,7 +12,7 @@ import Badge from '../components/ui/Badge';
 import EmptyState from '../components/ui/EmptyState';
 import Skeleton from '../components/ui/Skeleton';
 import Tabs from '../components/ui/Tabs';
-import { AdminPanel, EditProfileModal, FollowButton, FollowListModal } from '../components/profil/ProfileParts';
+import { AdminPanel, BadgeEditor, EditProfileModal, FollowButton, FollowListModal } from '../components/profil/ProfileParts';
 
 interface Profile {
   id: number;
@@ -23,6 +23,7 @@ interface Profile {
   bio: string | null;
   website: string | null;
   avatarUrl: string | null;
+  badge: string | null;
   interests: string[];
   /** Yalnızca kişinin kendisine ve yöneticilere dolu gelir */
   bannedUntil: string | null;
@@ -89,6 +90,7 @@ export default function Profil() {
           <div className="flex items-center gap-2">
             <h1 className="font-display font-bold text-xl text-tebesir truncate">{profile.username}</h1>
             {profile.role === 'Owner' ? <Badge tone="isaret">Kurucu</Badge> : profile.isAdmin && <Badge tone="isaret">Yönetici</Badge>}
+            {profile.badge && <Badge>{profile.badge}</Badge>}
             {isMe && <Badge>Sen</Badge>}
           </div>
           <p className="text-sm text-tebesir-silik">{joined} tarihinden beri üye</p>
@@ -234,6 +236,9 @@ export default function Profil() {
               <Flag className="w-3.5 h-3.5" aria-hidden="true" />
               Kullanıcıyı bildir
             </button>
+          )}
+          {user?.isAdmin && (
+            <BadgeEditor userId={profile.id} badge={profile.badge} onChange={(badge) => patch({ badge })} />
           )}
           {!isMe && user?.isAdmin && (
             <AdminPanel

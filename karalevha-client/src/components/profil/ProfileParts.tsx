@@ -318,3 +318,38 @@ export function AdminPanel({ userId, username, role, bannedUntil, viewerIsOwner,
     </section>
   );
 }
+
+/** Kulüp yöneticisi: kişiye kısa bir rozet verir (ör. "Maker", "Mentor"); boş bırakılırsa kalkar */
+export function BadgeEditor({ userId, badge, onChange }: { userId: number; badge: string | null; onChange: (badge: string | null) => void }) {
+  const [text, setText] = useState(badge ?? '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const dirty = text.trim() !== (badge ?? '');
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      const d = await api<{ badge: string | null }>(`/api/admin/rozet/${userId}`, { method: 'PUT', body: JSON.stringify({ badge: text }) });
+      setText(d.badge ?? '');
+      onChange(d.badge);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Rozet kaydedilemedi.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={save} className="kart p-4 mb-4" aria-label="Rozet">
+      <label htmlFor="rozet" className="text-sm font-semibold text-tebesir">Rozet</label>
+      <p className="text-xs text-tebesir-silik mb-2">Profilde ve gönderilerde adın yanında görünür. Boş bırakırsan kalkar.</p>
+      <div className="flex gap-2">
+        <input id="rozet" value={text} maxLength={24} onChange={(e) => setText(e.target.value)} className="girdi flex-1" placeholder="ör. Mentor" />
+        <button type="submit" disabled={busy || !dirty} className="btn-ikincil">{busy ? 'Kaydediliyor…' : 'Kaydet'}</button>
+      </div>
+      {error && <p className="mt-2 text-sm text-hata" role="alert">{error}</p>}
+    </form>
+  );
+}

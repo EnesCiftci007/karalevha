@@ -10,6 +10,7 @@ import Avatar from '../ui/Avatar';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import ItemMenu from '../ui/ItemMenu';
 import UserLink from '../ui/UserLink';
+import Badge from '../ui/Badge';
 import { HASHTAG, normalizeTag } from '../../utils/hashtags';
 import { PollView, PostImages, QuotedPost } from './PostParts';
 
@@ -95,6 +96,7 @@ export default function PostItem({ post, onUpdated, onDeleted, footer }: PostIte
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-baseline gap-2 mb-1 min-w-0">
             <UserLink username={name} className="font-semibold text-tebesir truncate" />
+            {post.user?.badge && <Badge>{post.user.badge}</Badge>}
             <time dateTime={post.createdAt} title={fullDate(post.createdAt)} className="text-sm text-tebesir-silik shrink-0">
               · {timeAgo(post.createdAt)}
             </time>

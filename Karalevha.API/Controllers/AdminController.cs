@@ -182,6 +182,29 @@ namespace Karalevha.API.Controllers
             return Ok(new { userId = target.Id, bannedUntil = target.BannedUntil });
         }
 
+        public class BadgeDto
+        {
+            public string? Badge { get; set; }
+        }
+
+        // PUT: api/admin/rozet/{userId}   (Owner ya da Admin) — rozet ver ya da boş bırakıp kaldır
+        [HttpPut("rozet/{userId:int}")]
+        public async Task<IActionResult> SetBadge(int userId, BadgeDto dto, [FromServices] NotificationService notifications)
+        {
+            if (!_current.IsAdmin(User)) return StatusCode(403, new { message = "Rozeti kulüp yöneticileri verir." });
+            var target = await _context.Users.FindAsync(userId);
+            if (target == null) return NotFound(new { message = "Kullanıcı bulunamadı." });
+            var badge = System.Text.RegularExpressions.Regex.Replace(dto.Badge?.Trim() ?? "", @"\s+", " ");
+            if (badge.Length > 24) return BadRequest(new { message = "Rozet en fazla 24 karakter olabilir." });
+
+            var next = badge.Length == 0 ? null : badge;
+            if (next != null && next != target.Badge && target.Id != CurrentUser.IdOf(User))
+                notifications.Add(target.Id, CurrentUser.IdOf(User), $"Kulüp yöneticileri sana \"{next}\" rozetini verdi.", $"/u/{target.Username}");
+            target.Badge = next;
+            await _context.SaveChangesAsync();
+            return Ok(new { badge = target.Badge });
+        }
+
         // POST: api/admin/unban-user/{userId}  (Owner ya da Admin)
         [HttpPost("unban-user/{userId:int}")]
         public async Task<IActionResult> UnbanUser(int userId)

@@ -8,6 +8,7 @@ import { CommentItem, SocialCounts } from '../../types';
 import { fullDate, timeAgo } from '../../utils/time';
 import { PostText } from '../akis/PostItem';
 import Avatar from '../ui/Avatar';
+import Badge from '../ui/Badge';
 import UserLink from '../ui/UserLink';
 import ConfirmDialog from '../ui/ConfirmDialog';
 
@@ -271,6 +272,7 @@ export function Comments({ type, id, ownerId, onCountChange }: { type: TargetTyp
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-2">
             <UserLink username={c.username} className="text-sm font-semibold text-tebesir" />
+            {c.badge && <Badge>{c.badge}</Badge>}
             <time dateTime={c.createdAt} title={fullDate(c.createdAt)} className="text-xs text-tebesir-silik">{timeAgo(c.createdAt)}</time>
             <span className="ml-auto flex items-center gap-0.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
               {user && user.id !== c.userId && (
