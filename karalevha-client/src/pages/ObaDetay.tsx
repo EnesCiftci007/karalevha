@@ -3,7 +3,7 @@ import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom'
 import * as signalR from '@microsoft/signalr';
 import { api, apiFetch, API_URL, hubOptions } from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import { Hash, Send, ChevronLeft, MessageSquare, Lock, Menu, X, Paperclip, FolderOpen, Trash2, Plus, Pencil, LogOut, Link2, Flag, Users } from 'lucide-react';
+import { Hash, Send, ChevronLeft, MessageSquare, Lock, Menu, X, Paperclip, FolderOpen, Trash2, Plus, Pencil, LogOut, Link2, Flag, Users, ImageIcon, UserPlus } from 'lucide-react';
 import { useReport } from '../components/ui/Report';
 import InviteModal from '../components/oba/InviteModal';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
@@ -23,6 +23,7 @@ import DuyuruKanali from '../components/oba/DuyuruKanali';
 import PanoKanali from '../components/oba/PanoKanali';
 import TabloKanali from '../components/oba/TabloKanali';
 import RolesModal, { RoleTag, type ObaRoles } from '../components/oba/RolesModal';
+import ObaImagesModal, { InviteUserModal } from '../components/oba/ObaImagesModal';
 import { MAX_FILE_SIZE, ObaFile, canPreview, downloadObaFile, formatSize } from '../services/files';
 
 /** Kanal açılınca gelen son mesaj sayısı; daha eskileri "Daha eski mesajlar" ile istenir */
@@ -80,6 +81,9 @@ export default function ObaDetay() {
   const [dragOver, setDragOver] = useState(false);
   const [obaName, setObaName] = useState<string | null>(null);
   const [obaOwner, setObaOwner] = useState<string | null>(null);
+  const [obaImages, setObaImages] = useState<{ imagePath: string | null; bannerPath: string | null }>({ imagePath: null, bannerPath: null });
+  const [showImages, setShowImages] = useState(false);
+  const [showInviteUser, setShowInviteUser] = useState(false);
   // Açık obada okumak serbest, yazmak üyelik ister ("Katıl")
   const [isMember, setIsMember] = useState(false);
   const [joining, setJoining] = useState(false);
@@ -201,6 +205,7 @@ export default function ObaDetay() {
         if (cancelled) return;
         setObaName(oba?.name ?? null);
         setObaOwner(oba?.owner ?? null);
+        setObaImages({ imagePath: oba?.imagePath ?? null, bannerPath: oba?.bannerPath ?? null });
         setIsMember(!!oba?.isMember);
       })
       .catch(() => {});
@@ -570,6 +575,7 @@ export default function ObaDetay() {
           <Link to="/e-oba" className="p-1.5 rounded-md text-tebesir-silik hover:text-tebesir hover:bg-levha-yuzey transition-colors" aria-label="Obalara dön">
             <ChevronLeft className="w-4 h-4" />
           </Link>
+          {obaImages.imagePath && <Avatar name={obaName ?? 'Oba'} size="sm" photo={obaImages.imagePath} />}
           <h1 className="flex-1 min-w-0 text-sm font-semibold text-tebesir truncate">{obaName ?? 'Oba'}</h1>
           {isMember && user && user.username !== obaOwner && (
             <ItemMenu label="Oba seçenekleri" actions={[
@@ -580,6 +586,8 @@ export default function ObaDetay() {
           {user && obaOwner && user.username === obaOwner && (
             <ItemMenu label="Oba seçenekleri" actions={[
               { label: 'Davet bağlantısı', icon: Link2, onSelect: () => setShowInvite(true) },
+              { label: 'Kullanıcı adıyla davet et', icon: UserPlus, onSelect: () => setShowInviteUser(true) },
+              { label: 'Oba görselleri', icon: ImageIcon, onSelect: () => setShowImages(true) },
               { label: 'Roller ve üyeler', icon: Users, onSelect: () => setShowRoles(true) },
             ]} />
           )}
@@ -959,6 +967,8 @@ export default function ObaDetay() {
       )}
 
       {showInvite && id && <InviteModal obaId={id} onClose={() => setShowInvite(false)} />}
+      {showImages && id && <ObaImagesModal obaId={id} imagePath={obaImages.imagePath} bannerPath={obaImages.bannerPath} onChanged={setObaImages} onClose={() => setShowImages(false)} />}
+      {showInviteUser && id && <InviteUserModal obaId={id} onClose={() => setShowInviteUser(false)} />}
       {showRoles && id && <RolesModal obaId={id} onClose={() => setShowRoles(false)} onChanged={() => { void fetchChannels(activeChannel?.id); void loadMyPerms(); }} />}
       {confirmLeave && (
         <ConfirmDialog

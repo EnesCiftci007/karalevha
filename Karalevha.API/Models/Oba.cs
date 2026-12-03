@@ -23,6 +23,12 @@ namespace Karalevha.API.Models
 
         public int MemberCount { get; set; } = 1; // Kurucu dahil
 
+        /// <summary>Oba resmi (kare) ve kapak görseli: /uploads/obalar/... (yoksa renk ve baş harf)</summary>
+        [MaxLength(200)]
+        public string? ImagePath { get; set; }
+        [MaxLength(200)]
+        public string? BannerPath { get; set; }
+
         public bool IsPrivate { get; set; } = false;
 
         /// <summary>

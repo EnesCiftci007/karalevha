@@ -45,6 +45,8 @@ namespace Karalevha.API.Controllers
                     o.Description,
                     o.AvatarSeed,
                     o.Color,
+                    o.ImagePath,
+                    o.BannerPath,
                     o.MemberCount,
                     o.IsPrivate,
                     o.IsUnlisted,
@@ -291,7 +293,84 @@ namespace Karalevha.API.Controllers
             oba.Name = name;
             oba.Description = description;
             await _context.SaveChangesAsync();
-            return Ok(new { oba.Id, oba.Name, oba.Description, oba.AvatarSeed, oba.Color, oba.MemberCount, oba.IsPrivate, oba.IsUnlisted, Owner = oba.Owner!.Username });
+            return Ok(new { oba.Id, oba.Name, oba.Description, oba.AvatarSeed, oba.Color, oba.ImagePath, oba.BannerPath, oba.MemberCount, oba.IsPrivate, oba.IsUnlisted, Owner = oba.Owner!.Username });
+        }
+
+        private const long MaxObaImageSize = 5 * 1024 * 1024;
+
+        // POST: api/obalar/{id}/gorsel?tur=resim|kapak   (multipart: image) — kurucu; JPG, PNG ya da WebP, en fazla 5 MB
+        [HttpPost("{id:int}/gorsel")]
+        [Authorize]
+        [EnableRateLimiting("UploadLimiter")]
+        [RequestSizeLimit(MaxObaImageSize + 100_000)]
+        [RequestFormLimits(MultipartBodyLengthLimit = MaxObaImageSize + 100_000)]
+        public async Task<IActionResult> UploadImage(int id, [FromQuery] string tur, IFormFile? image, [FromServices] IFileStore store)
+        {
+            if (tur is not ("resim" or "kapak")) return BadRequest(new { message = "Tür resim ya da kapak olmalı." });
+            var oba = await _context.Obalar.FindAsync(id);
+            if (oba == null) return NotFound(new { message = "Oba bulunamadı" });
+            if (CurrentUser.IdOf(User) != oba.OwnerId) return StatusCode(403, new { message = "Oba görsellerini yalnızca kurucu değiştirir." });
+            if (image == null || image.Length == 0) return BadRequest(new { message = "Bir görsel seç." });
+            if (image.Length > MaxObaImageSize) return BadRequest(new { message = "Görsel en fazla 5 MB olabilir." });
+            if (await ImageFiles.DetectAsync(image) is not { } kind) return BadRequest(new { message = "Görsel JPG, PNG ya da WebP olmalı." });
+
+            var name = $"{Guid.NewGuid():N}{kind.Ext}";
+            await using (var stream = image.OpenReadStream())
+                await store.SaveAsync($"uploads/obalar/{name}", stream, kind.ContentType);
+            var path = $"/uploads/obalar/{name}";
+            var old = tur == "resim" ? oba.ImagePath : oba.BannerPath;
+            if (tur == "resim") oba.ImagePath = path; else oba.BannerPath = path;
+            await _context.SaveChangesAsync();
+            await UploadFiles.DeleteAsync(store, new[] { old });
+            return Ok(new { oba.ImagePath, oba.BannerPath });
+        }
+
+        // DELETE: api/obalar/{id}/gorsel?tur=resim|kapak   — kurucu
+        [HttpDelete("{id:int}/gorsel")]
+        [Authorize]
+        public async Task<IActionResult> DeleteImage(int id, [FromQuery] string tur, [FromServices] IFileStore store)
+        {
+            if (tur is not ("resim" or "kapak")) return BadRequest(new { message = "Tür resim ya da kapak olmalı." });
+            var oba = await _context.Obalar.FindAsync(id);
+            if (oba == null) return NotFound(new { message = "Oba bulunamadı" });
+            if (CurrentUser.IdOf(User) != oba.OwnerId) return StatusCode(403, new { message = "Oba görsellerini yalnızca kurucu değiştirir." });
+            var old = tur == "resim" ? oba.ImagePath : oba.BannerPath;
+            if (tur == "resim") oba.ImagePath = null; else oba.BannerPath = null;
+            await _context.SaveChangesAsync();
+            await UploadFiles.DeleteAsync(store, new[] { old });
+            return Ok(new { oba.ImagePath, oba.BannerPath });
+        }
+
+        public class InviteUserDto
+        {
+            public string Username { get; set; } = string.Empty;
+        }
+
+        // POST: api/obalar/{id}/davet-et   — kurucu: kullanıcı adıyla davet; kişiye davet bağlantısıyla bildirim gider
+        [HttpPost("{id:int}/davet-et")]
+        [Authorize]
+        [EnableRateLimiting("JoinLimiter")]
+        public async Task<IActionResult> InviteUser(int id, InviteUserDto dto, [FromServices] NotificationService notifications)
+        {
+            var me = CurrentUser.IdOf(User)!.Value;
+            var oba = await _context.Obalar.FindAsync(id);
+            if (oba == null) return NotFound(new { message = "Oba bulunamadı" });
+            if (me != oba.OwnerId) return StatusCode(403, new { message = "Kullanıcı adıyla davet etmeyi yalnızca kurucu yapar." });
+
+            var normal = (dto.Username ?? string.Empty).Trim().TrimStart('@').ToLowerInvariant();
+            var target = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.NormalizedUsername == normal);
+            if (target == null) return NotFound(new { message = "Bu kullanıcı adıyla kimse yok." });
+            if (target.Id == me || await _context.ObaMembers.AnyAsync(m => m.ObaId == id && m.UserId == target.Id))
+                return BadRequest(new { message = $"{target.Username} zaten bu obada." });
+
+            if (oba.InviteCode == null) oba.InviteCode = NewInviteCode();
+            var link = $"/e-oba/davet/{oba.InviteCode}";
+            // Aynı kişiye günde bir davet: bildirimleri doldurmasın
+            var since = DateTime.UtcNow.AddDays(-1);
+            if (!await _context.Notifications.AnyAsync(n => n.UserId == target.Id && n.Link == link && n.CreatedAt > since))
+                notifications.Add(target.Id, me, $"{CurrentUser.NameOf(User)} seni {oba.Name} obasına davet etti.", link);
+            await _context.SaveChangesAsync();
+            return Ok(new { message = $"{target.Username} davet edildi." });
         }
 
         // DELETE: api/obalar/{id}
@@ -334,8 +413,9 @@ namespace Karalevha.API.Controllers
             _context.Obalar.Remove(oba);
             await _context.SaveChangesAsync();
 
-            // Kayıtlar silindikten sonra paylaşılan dosyaları da diskten temizle
+            // Kayıtlar silindikten sonra paylaşılan dosyaları ve oba görsellerini de temizle
             foreach (var stored in storedFiles) await _storage.DeleteAsync(stored);
+            await UploadFiles.DeleteAsync(HttpContext.RequestServices.GetRequiredService<IFileStore>(), new[] { oba.ImagePath, oba.BannerPath });
             await _guard.RecheckChannelsAsync(channelIds); // oba yok: kanallarını dinleyen herkes çıkar
 
             return Ok(new { success = true });

@@ -137,6 +137,8 @@ namespace Karalevha.API.Services
                     await _db.ObaMessages.Where(m => channelIds.Contains(m.ChannelId)).ExecuteDeleteAsync();
                     await _db.ObaChannels.Where(c => c.ObaId == oba.Id).ExecuteDeleteAsync();
                     await _db.ObaMembers.Where(m => m.ObaId == oba.Id).ExecuteDeleteAsync();
+                    publicFiles.Add(oba.ImagePath);
+                    publicFiles.Add(oba.BannerPath);
                     _db.Obalar.Remove(oba);
                 }
             }

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { EyeOff, Lock, MessageSquare, MessagesSquare, Pencil, Plus, Trash2, Users } from 'lucide-react';
-import { api } from '../services/api';
+import { api, API_URL } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { Oba } from '../types';
 import Avatar from '../components/ui/Avatar';
@@ -224,8 +224,11 @@ export default function EOba() {
             return (
               <li key={oba.id} className="relative kart hover:border-tebesir-silik transition-colors">
                 <Link to={`/e-oba/${oba.id}`} className="flex flex-col h-full p-5">
+                  {oba.bannerPath && (
+                    <img src={`${API_URL}${oba.bannerPath}`} alt="" loading="lazy" className="-mx-5 -mt-5 mb-4 h-24 w-[calc(100%+2.5rem)] max-w-none object-cover rounded-t-[inherit]" />
+                  )}
                   <div className="flex items-start gap-3">
-                    <Avatar name={oba.name} />
+                    <Avatar name={oba.name} photo={oba.imagePath} />
                     <div className="min-w-0 flex-1 pr-8">
                       <h2 className="text-base font-semibold text-tebesir truncate">{oba.name}</h2>
                       <p className="text-xs text-tebesir-silik truncate">{oba.owner} kurdu</p>

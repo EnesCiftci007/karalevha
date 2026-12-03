@@ -479,6 +479,10 @@ namespace Karalevha.API.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("BannerPath")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<string>("Color")
                         .IsRequired()
                         .HasMaxLength(7)
@@ -490,6 +494,10 @@ namespace Karalevha.API.Migrations
                     b.Property<string>("Description")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
+
+                    b.Property<string>("ImagePath")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<string>("InviteCode")
                         .HasMaxLength(32)

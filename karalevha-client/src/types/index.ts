@@ -49,6 +49,9 @@ export interface Oba {
   /** Listede görünmez, yalnızca davetle girilir */
   isUnlisted?: boolean;
   memberCount?: number;
+  /** Oba resmi ve kapak görseli (/uploads/obalar/...) */
+  imagePath?: string | null;
+  bannerPath?: string | null;
   /** Giriş yapan kişi kurucu ya da üye mi */
   isMember?: boolean;
   messageCount?: number;
