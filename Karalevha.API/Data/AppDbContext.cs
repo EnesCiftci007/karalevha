@@ -116,6 +116,9 @@ namespace Karalevha.API.Data
             modelBuilder.Entity<ObaChannelRoleRule>().HasOne(r => r.Role).WithMany().HasForeignKey(r => r.RoleId).OnDelete(DeleteBehavior.Cascade);
             modelBuilder.Entity<ObaMemberRole>().HasOne<Oba>().WithMany().HasForeignKey(a => a.ObaId).OnDelete(DeleteBehavior.Cascade);
 
+            modelBuilder.Entity<MarketOrder>().Property(o => o.Delivery).HasDefaultValue(MarketDelivery.Pickup);
+            modelBuilder.Entity<MarketOrder>().Property(o => o.ContactPreference).HasDefaultValue(MarketContact.Site);
+            modelBuilder.Entity<MarketOrder>().HasIndex(o => o.CartId);
             modelBuilder.Entity<MarketOrder>().HasOne(o => o.Filament).WithMany().HasForeignKey(o => o.FilamentId).OnDelete(DeleteBehavior.SetNull);
 
             modelBuilder.Entity<User>().Property(u => u.Role).HasDefaultValue(Roles.User);

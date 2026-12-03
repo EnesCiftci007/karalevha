@@ -15,6 +15,8 @@ import PageHeader from '../components/ui/PageHeader';
 import Skeleton from '../components/ui/Skeleton';
 import PrintOptions from '../components/market/PrintOptions';
 import FilamentStock from '../components/market/FilamentStock';
+import CartModal from '../components/market/CartModal';
+import DeliveryFields, { CONTACT_LABEL, DEFAULT_DELIVERY, appendDelivery, type DeliveryValue } from '../components/market/DeliveryFields';
 
 const MAX_UPLOAD = 50 * 1024 * 1024; // Backend sınırıyla aynı
 
@@ -81,6 +83,16 @@ function OrderMeta({ order }: { order: MarketOrder }) {
           )}
         </>
       )}
+      {' · '}{order.delivery === 'kargo' ? `kargo${order.shippingFee ? ` (+${money(order.shippingFee)})` : ''}` : 'elden teslim'}
+      {order.contactPreference && order.contactPreference !== 'site' && <> · iletişim: {CONTACT_LABEL[order.contactPreference]}</>}
+      {order.cartId && <> · sepet #{order.cartId.slice(0, 6)}</>}
+      {(order.phone || order.address) && (
+        <span className="block mt-0.5">
+          {order.phone && <span className="veri">{order.phone}</span>}
+          {order.phone && order.address && ' · '}
+          {order.address}
+        </span>
+      )}
       {order.estimatedPrice != null && (
         <>
           {' · '}
@@ -142,6 +154,7 @@ function OrderModal({ choices, initial, source, onClose, onCreated }: OrderModal
   const [note, setNote] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [filamentId, setFilamentId] = useState<number | null>(null);
+  const [delivery, setDelivery] = useState<DeliveryValue>(DEFAULT_DELIVERY);
   const [infill, setInfill] = useState(20);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -180,6 +193,7 @@ function OrderModal({ choices, initial, source, onClose, onCreated }: OrderModal
     form.append('quantity', String(qty));
     if (dimensions.trim()) form.append('dimensions', dimensions.trim());
     if (note.trim()) form.append('note', note.trim());
+    appendDelivery(form, delivery);
     if (service.id === 'baski') {
       if (filamentId != null) form.append('filamentId', String(filamentId));
       form.append('infill', String(infill));
@@ -279,6 +293,7 @@ function OrderModal({ choices, initial, source, onClose, onCreated }: OrderModal
         <Field id="m-not" label="Not" note="isteğe bağlı">
           <textarea id="m-not" value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} rows={3} placeholder="Renk, doluluk, teslim tarihi…" className="girdi resize-y" />
         </Field>
+        <DeliveryFields value={delivery} onChange={setDelivery} idPrefix="m-teslim" />
         <p className="text-xs text-tebesir-silik">Ödeme alınmaz: atölye ekibi siparişe fiyat verir, sen onaylarsan üretime alınır.</p>
         {error && <p className="text-sm text-hata" role="alert">{error}</p>}
         <div className="flex justify-end gap-3">
@@ -359,6 +374,7 @@ export default function Market() {
   const [incoming, setIncoming] = useState<MarketOrder[] | null>(null);
   const [filter, setFilter] = useState<'acik' | MarketStatus | ''>('acik');
   const [ordering, setOrdering] = useState<{ choices: MarketService[]; initial: MarketService; source?: OrderSource } | null>(null);
+  const [cartOpen, setCartOpen] = useState(false);
   const [cancelling, setCancelling] = useState<MarketOrder | null>(null);
   const [approvingId, setApprovingId] = useState<number | null>(null);
   const [actionError, setActionError] = useState('');
@@ -498,7 +514,10 @@ export default function Market() {
                   <p className="mt-1 text-xs text-tebesir-silik font-mono">{s.extensions.join(' ')}</p>
                   <div className="mt-auto pt-4">
                     {user ? (
-                      <button type="button" onClick={() => setOrdering({ choices: [s], initial: s })} className="btn-ikincil">Sipariş ver</button>
+                      <span className="flex flex-wrap gap-2">
+                        <button type="button" onClick={() => setOrdering({ choices: [s], initial: s })} className="btn-ikincil">Sipariş ver</button>
+                        {s.id === 'baski' && <button type="button" onClick={() => setCartOpen(true)} className="btn-sade">Birden fazla dosya: sepet</button>}
+                      </span>
                     ) : (
                       <Link to="/auth" state={{ from: `/market?hizmet=${s.id}` }} className="btn-ikincil">Sipariş için giriş yap</Link>
                     )}
@@ -576,6 +595,16 @@ export default function Market() {
         </>
       )}
 
+      {cartOpen && (
+        <CartModal
+          onClose={() => setCartOpen(false)}
+          onCreated={(orders) => {
+            setMine((prev) => [...orders, ...(prev ?? [])]);
+            if (user?.isAdmin) setIncoming((prev) => [...orders, ...(prev ?? [])]);
+            setTab('siparislerim');
+          }}
+        />
+      )}
       {ordering && (
         <OrderModal
           choices={ordering.choices}

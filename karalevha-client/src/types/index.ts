@@ -156,6 +156,13 @@ export interface MarketOrder {
   volumeCm3?: number | null;
   estimatedGrams?: number | null;
   estimatedPrice?: number | null;
+  /** Teslimat ve iletişim; telefon ve adres yalnızca sahibine ve yöneticilere gelir */
+  delivery?: 'elden' | 'kargo';
+  phone?: string | null;
+  address?: string | null;
+  contactPreference?: 'site' | 'whatsapp' | 'telefon' | 'eposta';
+  cartId?: string | null;
+  shippingFee?: number | null;
 }
 
 export interface Filament {

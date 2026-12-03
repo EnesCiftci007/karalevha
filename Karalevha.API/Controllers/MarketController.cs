@@ -55,6 +55,12 @@ namespace Karalevha.API.Controllers
             o.VolumeCm3,
             o.EstimatedGrams,
             o.EstimatedPrice,
+            o.Delivery,
+            o.Phone,
+            o.Address,
+            o.ContactPreference,
+            o.CartId,
+            o.ShippingFee,
             o.CreatedAt,
             o.UpdatedAt,
             o.UserId,
@@ -138,45 +144,71 @@ namespace Karalevha.API.Controllers
         public IActionResult GetServices() =>
             Ok(MarketCatalog.Services.Select(s => new { s.Id, s.Name, s.Description, s.Materials, s.Extensions, s.Hint }));
 
-        // POST: api/market/siparis   (multipart: service, material, quantity, dimensions?, note?, file | sourceType+sourceId)
-        [HttpPost("siparis")]
-        [Authorize]
-        [EnableRateLimiting("UploadLimiter")]
-        [RequestSizeLimit(MaxFileSize + 1_000_000)]
-        [RequestFormLimits(MultipartBodyLengthLimit = MaxFileSize + 1_000_000)]
-        public async Task<IActionResult> CreateOrder([FromForm] string service, [FromForm] string material, [FromForm] int quantity,
-            [FromForm] string? dimensions, [FromForm] string? note, IFormFile? file,
-            [FromForm] string? sourceType, [FromForm] int? sourceId, [FromForm] int? filamentId, [FromForm] int? infill)
+        /// <summary>Teslimat ve iletişim bilgisi (sepetteki bütün siparişlerde ortak)</summary>
+        private sealed record Contact(string Delivery, string? Phone, string? Address, string Preference);
+
+        private static readonly System.Text.RegularExpressions.Regex PhonePattern = new(@"^\+?[0-9 ()\-]{10,20}$");
+
+        /// <summary>Teslimat: elden ya da kargo (adres ister). İletişim: site, whatsapp, telefon (telefon ister) ya da eposta.</summary>
+        private static (Contact? Contact, string? Error) ReadContact(string? delivery, string? phone, string? address, string? contact)
         {
-            var def = MarketCatalog.Find(service ?? string.Empty);
-            if (def == null) return BadRequest(new { message = "Geçersiz hizmet." });
-            if (!def.Materials.Contains(material)) return BadRequest(new { message = "Bu hizmet için geçersiz malzeme." });
-            if (quantity < 1 || quantity > 100) return BadRequest(new { message = "Adet 1 ile 100 arasında olmalı." });
+            delivery = string.IsNullOrWhiteSpace(delivery) ? MarketDelivery.Pickup : delivery.Trim();
+            contact = string.IsNullOrWhiteSpace(contact) ? MarketContact.Site : contact.Trim();
+            phone = string.IsNullOrWhiteSpace(phone) ? null : phone.Trim();
+            address = string.IsNullOrWhiteSpace(address) ? null : address.Trim();
+            if (!MarketDelivery.All.Contains(delivery)) return (null, "Teslimat elden ya da kargo olmalı.");
+            if (!MarketContact.All.Contains(contact)) return (null, "Geçersiz iletişim tercihi.");
+            if (phone != null && !PhonePattern.IsMatch(phone)) return (null, "Telefon numarası geçerli değil.");
+            if (phone == null && contact is MarketContact.WhatsApp or MarketContact.Phone) return (null, "WhatsApp ya da telefonla iletişim için numaranı yaz.");
+            if (delivery == MarketDelivery.Cargo && (address == null || address.Length < 10)) return (null, "Kargo için açık adresini yaz.");
+            if (address?.Length > 500) return (null, "Adres en fazla 500 karakter olabilir.");
+            // Elden teslimde adres saklanmaz (gereksiz kişisel veri tutulmasın)
+            return (new Contact(delivery, phone, delivery == MarketDelivery.Cargo ? address : null, contact), null);
+        }
+
+        /// <summary>Sepetteki ya da tek bir siparişin satırı</summary>
+        private sealed record OrderLine(string? Service, string? Material, int Quantity, string? Dimensions, string? Note, IFormFile? File,
+            string? SourceType, int? SourceId, int? FilamentId, int? Infill);
+
+        /// <summary>
+        /// Satırı doğrular, dosyayı depoya koyar (yüklenen ya da projeden kopyalanan) ve siparişi hazırlar; kaydetmez.
+        /// Hata olursa depoya konan dosya silinir.
+        /// </summary>
+        private async Task<(MarketOrder? Order, IActionResult? Error)> PrepareOrder(OrderLine line, Contact contact, string? cartId, decimal? shippingFee)
+        {
+            var def = MarketCatalog.Find(line.Service ?? string.Empty);
+            if (def == null) return (null, BadRequest(new { message = "Geçersiz hizmet." }));
+            var material = line.Material ?? string.Empty;
+            if (!def.Materials.Contains(material)) return (null, BadRequest(new { message = "Bu hizmet için geçersiz malzeme." }));
+            var quantity = line.Quantity;
+            if (quantity < 1 || quantity > 100) return (null, BadRequest(new { message = "Adet 1 ile 100 arasında olmalı." }));
             // 3B baskıda filament ve doluluk seçilebilir; filament seçilen malzemeden ve stokta olmalı
             Filament? filament = null;
-            if (filamentId != null)
+            if (line.FilamentId != null)
             {
-                if (def.Id != "baski") return BadRequest(new { message = "Filament yalnızca 3B baskıda seçilir." });
-                filament = await _context.Filaments.AsNoTracking().FirstOrDefaultAsync(f => f.Id == filamentId && f.InStock);
-                if (filament == null) return BadRequest(new { message = "Seçilen filament stokta yok." });
-                if (filament.Material != material) return BadRequest(new { message = "Filament seçilen malzemeden olmalı." });
+                if (def.Id != "baski") return (null, BadRequest(new { message = "Filament yalnızca 3B baskıda seçilir." }));
+                filament = await _context.Filaments.AsNoTracking().FirstOrDefaultAsync(f => f.Id == line.FilamentId && f.InStock);
+                if (filament == null) return (null, BadRequest(new { message = "Seçilen filament stokta yok." }));
+                if (filament.Material != material) return (null, BadRequest(new { message = "Filament seçilen malzemeden olmalı." }));
             }
-            if (infill is < 0 or > 100) return BadRequest(new { message = "Doluluk %0-100 olmalı." });
-            dimensions = string.IsNullOrWhiteSpace(dimensions) ? null : dimensions.Trim();
-            if (dimensions?.Length > 100) return BadRequest(new { message = "Ölçü en fazla 100 karakter olabilir." });
-            note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
-            if (note?.Length > 1000) return BadRequest(new { message = "Not en fazla 1000 karakter olabilir." });
+            var infill = line.Infill;
+            if (infill is < 0 or > 100) return (null, BadRequest(new { message = "Doluluk %0-100 olmalı." }));
+            var dimensions = string.IsNullOrWhiteSpace(line.Dimensions) ? null : line.Dimensions.Trim();
+            if (dimensions?.Length > 100) return (null, BadRequest(new { message = "Ölçü en fazla 100 karakter olabilir." }));
+            var note = string.IsNullOrWhiteSpace(line.Note) ? null : line.Note.Trim();
+            if (note?.Length > 1000) return (null, BadRequest(new { message = "Not en fazla 1000 karakter olabilir." }));
 
             // Dosya ya yüklenir ya da projedeki bir model/dosyadan alınır (yeniden yüklemeden)
-            var source = file == null && sourceType != null ? await ResolveSource(sourceType, sourceId) : null;
-            if (file == null && sourceType != null && source == null) return NotFound(new { message = "Projedeki dosya bulunamadı." });
-            if (file == null && source == null) return BadRequest(new { message = "Tasarım dosyanı ekle." });
-            if (file != null && (file.Length == 0 || file.Length > MaxFileSize)) return BadRequest(new { message = "Dosya boş olamaz ve en fazla 50 MB olabilir." });
+            var file = line.File;
+            var source = file == null && line.SourceType != null ? await ResolveSource(line.SourceType, line.SourceId) : null;
+            if (file == null && line.SourceType != null && source == null) return (null, NotFound(new { message = "Projedeki dosya bulunamadı." }));
+            if (file == null && source == null) return (null, BadRequest(new { message = "Tasarım dosyanı ekle." }));
+            if (file != null && (file.Length == 0 || file.Length > MaxFileSize)) return (null, BadRequest(new { message = "Dosya boş olamaz ve en fazla 50 MB olabilir." }));
 
             var originalName = file != null ? Path.GetFileName(file.FileName) : source!.FileName;
             var extension = Path.GetExtension(originalName).ToLowerInvariant();
             if (!def.Extensions.Contains(extension))
-                return BadRequest(new { message = $"{def.Name} için kabul edilen dosyalar: {string.Join(", ", def.Extensions).ToUpperInvariant()}" });
+                return (null, BadRequest(new { message = $"{def.Name} için kabul edilen dosyalar: {string.Join(", ", def.Extensions).ToUpperInvariant()}" }));
 
             // Sipariş dosyaları herkese açık değil: "market/" yalnızca bu controller'dan okunur.
             // Projeden alınan dosya kopyalanır: proje sonradan değişse de sipariş kendi dosyasıyla kalır.
@@ -191,8 +223,8 @@ namespace Karalevha.API.Controllers
             else
             {
                 var copied = await _store.CopyAsync(source!.Key, $"market/{stored}", "application/octet-stream", MaxFileSize, HttpContext.RequestAborted);
-                if (copied == null) return NotFound(new { message = "Projedeki dosya depoda bulunamadı." });
-                if (copied < 0) return BadRequest(new { message = "Dosya boş olamaz ve en fazla 50 MB olabilir." });
+                if (copied == null) return (null, NotFound(new { message = "Projedeki dosya depoda bulunamadı." }));
+                if (copied < 0) return (null, BadRequest(new { message = "Dosya boş olamaz ve en fazla 50 MB olabilir." }));
                 size = copied.Value;
             }
 
@@ -209,8 +241,8 @@ namespace Karalevha.API.Controllers
             if (dimensions == null && estimate != null)
                 dimensions = string.Create(System.Globalization.CultureInfo.GetCultureInfo("tr-TR"), $"{estimate.SizeX:0.#} x {estimate.SizeY:0.#} x {estimate.SizeZ:0.#} mm");
 
-            var userId = CurrentUser.IdOf(User)!.Value;
-            var order = new MarketOrder
+            var label = source == null ? null : $"{source.ProjectTitle} · {source.FileName}";
+            return (new MarketOrder
             {
                 FilamentId = filament?.Id,
                 FilamentLabel = filament == null ? null : $"{filament.Material} · {filament.ColorName}",
@@ -218,7 +250,7 @@ namespace Karalevha.API.Controllers
                 VolumeCm3 = estimate?.VolumeCm3,
                 EstimatedGrams = estimate?.Grams is { } g ? (decimal)g : null,
                 EstimatedPrice = estimate?.Price,
-                UserId = userId,
+                UserId = CurrentUser.IdOf(User)!.Value,
                 Service = def.Id,
                 Material = material,
                 Quantity = quantity,
@@ -228,25 +260,118 @@ namespace Karalevha.API.Controllers
                 StoredName = stored,
                 FileSize = size,
                 ProjectId = source?.ProjectId,
-                SourceLabel = source == null ? null : $"{source.ProjectTitle} · {source.FileName}" is var label && label.Length > 300 ? label[..300] : $"{source.ProjectTitle} · {source.FileName}",
-            };
-            _context.MarketOrders.Add(order);
+                SourceLabel = label?.Length > 300 ? label[..300] : label,
+                Delivery = contact.Delivery,
+                Phone = contact.Phone,
+                Address = contact.Address,
+                ContactPreference = contact.Preference,
+                CartId = cartId,
+                ShippingFee = shippingFee,
+            }, null);
+        }
 
-            // Yöneticilere haber ver (bildirim zili) — siparişle aynı SaveChanges içinde atomik yazılır
+        /// <summary>Kargo ücreti (TL): Market:ShippingFee, yoksa 200</summary>
+        private decimal ShippingFee => HttpContext.RequestServices.GetRequiredService<IConfiguration>().GetValue("Market:ShippingFee", 200m);
+
+        /// <summary>Siparişleri kaydeder ve yöneticilere bir kez haber verir; kayıt olmazsa dosyalar silinir</summary>
+        private async Task SaveOrders(List<MarketOrder> orders, string what)
+        {
+            var userId = CurrentUser.IdOf(User)!.Value;
             var me = CurrentUser.NameOf(User);
+            _context.MarketOrders.AddRange(orders);
+            // Yöneticilere haber ver (bildirim zili) — siparişle aynı SaveChanges içinde atomik yazılır
             var staff = await _context.Users.Where(u => u.Role == Roles.Admin || u.Role == Roles.Owner).Select(u => u.Id).ToListAsync();
             foreach (var id in staff)
-                _notifications.Add(id, userId, $"{me} yeni bir {def.Name.ToLowerInvariant()} siparişi verdi.", "/market?sekme=gelen");
+                _notifications.Add(id, userId, $"{me} {what}", "/market?sekme=gelen");
             try
             {
                 await _context.SaveChangesAsync();
             }
             catch
             {
-                await _store.DeleteAsync($"market/{stored}");
+                foreach (var o in orders) await _store.DeleteAsync($"market/{o.StoredName}");
                 throw;
             }
-            return Ok(Dto(order, me));
+        }
+
+        // POST: api/market/siparis   (multipart: service, material, quantity, dimensions?, note?, file | sourceType+sourceId,
+        // filamentId?, infill?, delivery?, phone?, address?, contact?)
+        [HttpPost("siparis")]
+        [Authorize]
+        [EnableRateLimiting("UploadLimiter")]
+        [RequestSizeLimit(MaxFileSize + 1_000_000)]
+        [RequestFormLimits(MultipartBodyLengthLimit = MaxFileSize + 1_000_000)]
+        public async Task<IActionResult> CreateOrder([FromForm] string service, [FromForm] string material, [FromForm] int quantity,
+            [FromForm] string? dimensions, [FromForm] string? note, IFormFile? file,
+            [FromForm] string? sourceType, [FromForm] int? sourceId, [FromForm] int? filamentId, [FromForm] int? infill,
+            [FromForm] string? delivery, [FromForm] string? phone, [FromForm] string? address, [FromForm] string? contact)
+        {
+            var (info, contactError) = ReadContact(delivery, phone, address, contact);
+            if (info == null) return BadRequest(new { message = contactError });
+            var fee = info.Delivery == MarketDelivery.Cargo ? ShippingFee : (decimal?)null;
+            var (order, error) = await PrepareOrder(new OrderLine(service, material, quantity, dimensions, note, file, sourceType, sourceId, filamentId, infill), info, null, fee);
+            if (order == null) return error!;
+            var def = MarketCatalog.Find(order.Service)!;
+            await SaveOrders(new() { order }, $"yeni bir {def.Name.ToLowerInvariant()} siparişi verdi.");
+            return Ok(Dto(order, CurrentUser.NameOf(User)));
+        }
+
+        public class CartForm
+        {
+            public List<IFormFile> Files { get; set; } = new();
+            public List<string> Materials { get; set; } = new();
+            public List<int> Quantities { get; set; } = new();
+            /// <summary>Her satır için filament (seçilmediyse 0)</summary>
+            public List<int> FilamentIds { get; set; } = new();
+            public List<int> Infills { get; set; } = new();
+            public string? Note { get; set; }
+            public string? Delivery { get; set; }
+            public string? Phone { get; set; }
+            public string? Address { get; set; }
+            public string? Contact { get; set; }
+        }
+
+        private const int MaxCartItems = 10;
+
+        // POST: api/market/sepet   (multipart, satırlar sırayla: files[], materials[], quantities[], filamentIds[], infills[];
+        // ortak: note?, delivery, phone?, address?, contact) — 3B baskı sepeti: her dosya ayrı sipariş olur, aynı
+        // sepet numarasını taşır; kargo ücreti sepete bir kez (ilk siparişe) yazılır.
+        [HttpPost("sepet")]
+        [Authorize]
+        [EnableRateLimiting("UploadLimiter")]
+        [RequestSizeLimit(MaxCartItems * MaxFileSize + 1_000_000)]
+        [RequestFormLimits(MultipartBodyLengthLimit = MaxCartItems * MaxFileSize + 1_000_000)]
+        public async Task<IActionResult> CreateCart([FromForm] CartForm form)
+        {
+            var count = form.Files.Count;
+            if (count == 0) return BadRequest(new { message = "Sepet boş." });
+            if (count > MaxCartItems) return BadRequest(new { message = $"Sepette en fazla {MaxCartItems} dosya olabilir." });
+            if (form.Materials.Count != count || form.Quantities.Count != count || form.FilamentIds.Count != count || form.Infills.Count != count)
+                return BadRequest(new { message = "Sepet satırları eksik." });
+            var (info, contactError) = ReadContact(form.Delivery, form.Phone, form.Address, form.Contact);
+            if (info == null) return BadRequest(new { message = contactError });
+
+            var cartId = Guid.NewGuid().ToString("N")[..12];
+            var orders = new List<MarketOrder>();
+            for (var i = 0; i < count; i++)
+            {
+                var fee = i == 0 && info.Delivery == MarketDelivery.Cargo ? ShippingFee : (decimal?)null;
+                var line = new OrderLine("baski", form.Materials[i], form.Quantities[i], null, form.Note, form.Files[i], null, null,
+                    form.FilamentIds[i] > 0 ? form.FilamentIds[i] : null, form.Infills[i]);
+                var (order, error) = await PrepareOrder(line, info, cartId, fee);
+                if (order == null)
+                {
+                    foreach (var o in orders) await _store.DeleteAsync($"market/{o.StoredName}");
+                    // Hangi satır olduğu da söylensin
+                    if (error is ObjectResult { Value: var body } result && body?.GetType().GetProperty("message")?.GetValue(body) is string message)
+                        return StatusCode(result.StatusCode ?? 400, new { message = $"{i + 1}. dosya ({form.Files[i].FileName}): {message}" });
+                    return error!;
+                }
+                orders.Add(order);
+            }
+            await SaveOrders(orders, $"{count} dosyalık bir 3B baskı sepeti gönderdi.");
+            var name = CurrentUser.NameOf(User);
+            return Ok(new { cartId, orders = orders.Select(o => Dto(o, name)) });
         }
 
         // GET: api/market/siparislerim

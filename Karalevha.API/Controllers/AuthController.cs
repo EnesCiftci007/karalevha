@@ -411,7 +411,7 @@ namespace Karalevha.API.Controllers
                     .OrderByDescending(m => m.Id)
                     .Select(m => new { m.Id, Gonderen = m.Sender!.Username, Alici = m.Recipient!.Username, m.Content, m.CreatedAt, m.ReadAt }).Take(cap).ToListAsync(),
                 siparisler = await _context.MarketOrders.AsNoTracking().Where(o => o.UserId == id)
-                    .Select(o => new { o.Id, o.Service, o.Material, o.Quantity, o.Dimensions, o.Note, o.FileName, o.Status, o.Price, o.CreatedAt }).Take(cap).ToListAsync(),
+                    .Select(o => new { o.Id, o.Service, o.Material, o.Quantity, o.Dimensions, o.Note, o.FileName, o.Status, o.Price, o.Delivery, Telefon = o.Phone, Adres = o.Address, Iletisim = o.ContactPreference, o.CreatedAt }).Take(cap).ToListAsync(),
                 rezervasyonlar = await _context.Reservations.AsNoTracking().Where(r => r.UserId == id)
                     .Select(r => new { r.Id, r.EquipmentId, r.StartsAt }).Take(cap).ToListAsync(),
                 baskiFotograflari = await _context.PrintMakes.AsNoTracking().Where(m => m.UserId == id)

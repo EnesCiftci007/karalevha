@@ -87,8 +87,48 @@ namespace Karalevha.API.Models
         [Column(TypeName = "numeric(10,2)")]
         public decimal? EstimatedPrice { get; set; }
 
+        // Teslimat ve iletişim. Telefon ve adres kişisel veridir: yalnızca sipariş sahibi ve yöneticiler görür.
+        /// <summary>MarketDelivery: elden ya da kargo</summary>
+        [Required, MaxLength(10)]
+        public string Delivery { get; set; } = MarketDelivery.Pickup;
+
+        [MaxLength(20)]
+        public string? Phone { get; set; }
+
+        /// <summary>Yalnızca kargoda</summary>
+        [MaxLength(500)]
+        public string? Address { get; set; }
+
+        /// <summary>MarketContact: site, whatsapp, telefon, eposta</summary>
+        [Required, MaxLength(10)]
+        public string ContactPreference { get; set; } = MarketContact.Site;
+
+        /// <summary>Aynı sepetle verilen siparişlerin ortak numarası</summary>
+        [MaxLength(12)]
+        public string? CartId { get; set; }
+
+        /// <summary>Kargo ücreti (TL); sepette yalnızca ilk siparişte</summary>
+        [Column(TypeName = "numeric(10,2)")]
+        public decimal? ShippingFee { get; set; }
+
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+    }
+
+    public static class MarketDelivery
+    {
+        public const string Pickup = "elden";
+        public const string Cargo = "kargo";
+        public static readonly string[] All = { Pickup, Cargo };
+    }
+
+    public static class MarketContact
+    {
+        public const string Site = "site";
+        public const string WhatsApp = "whatsapp";
+        public const string Phone = "telefon";
+        public const string Email = "eposta";
+        public static readonly string[] All = { Site, WhatsApp, Phone, Email };
     }
 
     public static class MarketStatus
