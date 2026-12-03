@@ -89,6 +89,31 @@ namespace Karalevha.API.Controllers
             });
         }
 
+        // GET: api/users/{username}/ozet   — adın üzerine gelince açılan küçük kart: fotoğraf, rozet, tanıtım, sayılar
+        [HttpGet("users/{username}/ozet")]
+        [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("SearchLimiter")]
+        public async Task<IActionResult> GetSummary(string username)
+        {
+            var normalized = username.Trim().ToLowerInvariant();
+            var summary = await _context.Users.AsNoTracking().Where(u => u.NormalizedUsername == normalized)
+                .Select(u => new
+                {
+                    u.Id,
+                    u.Username,
+                    AvatarUrl = u.AvatarPath,
+                    u.Badge,
+                    u.Bio,
+                    u.Website,
+                    JoinedAt = u.CreatedAt,
+                    PostCount = _context.Posts.Count(p => p.UserId == u.Id),
+                    ProjectCount = _context.Projects.Count(p => p.UserId == u.Id),
+                    LikesReceived = _context.Likes.Count(l => l.TargetType == "post" && _context.Posts.Any(p => p.Id == l.TargetId && p.UserId == u.Id)),
+                    FollowerCount = _context.UserFollows.Count(f => f.FollowingId == u.Id),
+                })
+                .FirstOrDefaultAsync();
+            return summary == null ? NotFound(new { message = "Kullanıcı bulunamadı." }) : Ok(summary);
+        }
+
         // POST: api/users/{username}/follow
         [HttpPost("users/{username}/follow")]
         [Authorize]
