@@ -200,8 +200,13 @@ namespace Karalevha.API.Controllers
             if (dto.PrintModelId != null && !await _context.PrintModels.AnyAsync(m => m.Id == dto.PrintModelId))
                 return BadRequest(new { message = "Seçilen model bulunamadı." });
 
-            // Kullanıcıya kimin hangi saatleri tuttuğunu söyleyebilmek için önce bakılır. Asıl garanti veritabanında:
-            // EX_Reservations_NoOverlap kuralı, aynı anda gelen iki istekten yalnızca birini kaydeder.
+            // Aynı ekipmana gelen rezervasyonlar sırayla işlenir: işlem boyunca o ekipmanın kilidi tutulur (işlem bitince
+            // kendiliğinden kalkar). Böylece aynı anda gelen çakışan istekler birbirini beklemez/kilitlemez (deadlock
+            // olmaz) ve ikincisi, kimin hangi saatleri tuttuğunu söyleyen 409'u alır. Asıl garanti yine veritabanında:
+            // EX_Reservations_NoOverlap kuralı kilidi atlayan bir kaydı da reddeder.
+            await using var tx = await _context.Database.BeginTransactionAsync();
+            await _context.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({ReservationLockSpace}, {dto.EquipmentId})");
+
             var clash = await FindClashAsync(dto.EquipmentId, start, end);
             if (clash != null) return clash;
 
@@ -218,16 +223,24 @@ namespace Karalevha.API.Controllers
             try
             {
                 await _context.SaveChangesAsync();
+                await tx.CommitAsync();
             }
-            catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.ExclusionViolation })
+            catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException
             {
-                // Ön kontrolden sonra, kaydetmeden önce başka biri aynı saatleri ayırdı
+                SqlState: Npgsql.PostgresErrorCodes.ExclusionViolation or Npgsql.PostgresErrorCodes.DeadlockDetected
+            })
+            {
+                // Kilidi atlayan bir kayıt (ör. elle) aynı saatleri tutuyor: kural reddetti
+                await tx.RollbackAsync();
                 _context.Entry(reservation).State = EntityState.Detached;
                 return await FindClashAsync(dto.EquipmentId, start, end)
                        ?? Conflict(new { message = "Bu saatler az önce başka biri tarafından ayrıldı, lütfen tekrar dene." });
             }
             return Ok(await ProjectReservations(_context.Reservations.Where(r => r.Id == reservation.Id)).FirstAsync());
         }
+
+        /// <summary>Rezervasyon kilitlerinin ad alanı (pg_advisory_xact_lock'un ilk anahtarı); başka kilitlerle karışmasın</summary>
+        private const int ReservationLockSpace = 7301;
 
         /// <summary>Aynı ekipmanda bu aralıkla kesişen rezervasyon varsa 409 (kimde, hangi saatler); yoksa null.
         /// Bitişi diğerinin başlangıcına eşit olan ardışık rezervasyonlar çakışmaz.</summary>
