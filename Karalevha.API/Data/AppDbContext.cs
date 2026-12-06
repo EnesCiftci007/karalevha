@@ -67,6 +67,11 @@ namespace Karalevha.API.Data
             modelBuilder.Entity<Reservation>().HasOne(r => r.PrintModel).WithMany().OnDelete(DeleteBehavior.SetNull);
 
             modelBuilder.Entity<ClubEvent>().HasIndex(e => e.StartsAt);
+            // Kanal silinince içindeki etkinlikler ve ekipman (rezervasyonlarıyla) da gider
+            modelBuilder.Entity<ClubEvent>().HasIndex(e => new { e.ChannelId, e.StartsAt });
+            modelBuilder.Entity<ClubEvent>().HasOne(e => e.Channel).WithMany().OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<Equipment>().HasIndex(e => e.ChannelId);
+            modelBuilder.Entity<Equipment>().HasOne(e => e.Channel).WithMany().OnDelete(DeleteBehavior.Cascade);
             modelBuilder.Entity<EventAttendee>().HasIndex(a => new { a.EventId, a.UserId }).IsUnique();
             modelBuilder.Entity<EventAttendee>().HasOne(a => a.Event).WithMany().OnDelete(DeleteBehavior.Cascade);
 

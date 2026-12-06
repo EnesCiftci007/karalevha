@@ -1,6 +1,6 @@
 import { Suspense, lazy } from 'react';
 import { ReportProvider } from './components/ui/Report';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Navigate, Routes, Route } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import MainLayout from './components/layout/MainLayout';
 import ErrorBoundary from './components/ui/ErrorBoundary';
@@ -24,9 +24,6 @@ const Mesajlar = lazy(() => import('./pages/Mesajlar'));
 const Projeler = lazy(() => import('./pages/Projeler'));
 const ProjeDetay = lazy(() => import('./pages/ProjeDetay'));
 const Tasarim = lazy(() => import('./pages/Tasarim'));
-const Atolye = lazy(() => import('./pages/Atolye'));
-const Etkinlikler = lazy(() => import('./pages/Etkinlikler'));
-const EtkinlikDetay = lazy(() => import('./pages/EtkinlikDetay'));
 const Profil = lazy(() => import('./pages/Profil'));
 const Ara = lazy(() => import('./pages/Ara'));
 
@@ -67,9 +64,9 @@ function App() {
                 <Route path="baski-istasyonu" element={page(<ModelYonlendir />)} />
                 <Route path="projeler" element={page(<Projeler />)} />
                 <Route path="projeler/:id" element={page(<ProjeDetay />)} />
-                <Route path="atolye" element={page(<Atolye />)} />
-                <Route path="etkinlikler" element={page(<Etkinlikler />)} />
-                <Route path="etkinlikler/:id" element={page(<EtkinlikDetay />)} />
+                {/* Atölye ve etkinlikler E-Oba kanallarına taşındı: eski bağlantılar E-Oba'ya gider */}
+                <Route path="atolye" element={<Navigate to="/e-oba" replace />} />
+                <Route path="etkinlikler/*" element={<Navigate to="/e-oba" replace />} />
                 <Route path="u/:username" element={page(<Profil />)} />
                 <Route path="ara" element={page(<Ara />)} />
                 <Route path="mesajlar" element={page(<Mesajlar />)} />

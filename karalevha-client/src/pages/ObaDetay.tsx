@@ -22,6 +22,8 @@ import { channelIcon } from '../components/oba/channelTypes';
 import DuyuruKanali from '../components/oba/DuyuruKanali';
 import PanoKanali from '../components/oba/PanoKanali';
 import TabloKanali from '../components/oba/TabloKanali';
+import EtkinlikKanali from '../components/oba/EtkinlikKanali';
+import AtolyeKanali from '../components/oba/AtolyeKanali';
 import RolesModal, { RoleTag, type ObaRoles } from '../components/oba/RolesModal';
 import ObaImagesModal, { InviteUserModal } from '../components/oba/ObaImagesModal';
 import { MAX_FILE_SIZE, ObaFile, canPreview, downloadObaFile, formatSize } from '../services/files';
@@ -735,6 +737,8 @@ export default function ObaDetay() {
             {activeChannel.type === 'duyuru' && <DuyuruKanali key={activeChannel.id} channelId={activeChannel.id} connection={connection} />}
             {activeChannel.type === 'pano' && <PanoKanali key={activeChannel.id} channelId={activeChannel.id} obaId={id!} connection={connection} />}
             {activeChannel.type === 'tablo' && <TabloKanali key={activeChannel.id} channelId={activeChannel.id} connection={connection} />}
+            {activeChannel.type === 'etkinlik' && <EtkinlikKanali key={activeChannel.id} channelId={activeChannel.id} connection={connection} />}
+            {activeChannel.type === 'atolye' && <AtolyeKanali key={activeChannel.id} channelId={activeChannel.id} connection={connection} />}
             {user && !isMember && activeChannel.type !== 'duyuru' && (
               <div className="px-3 sm:px-4 pb-3 sm:pb-4 shrink-0">
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-levha-cizgi px-4 py-3">

@@ -132,6 +132,19 @@ namespace Karalevha.API.Services
             return (await ChannelAsync(channel, userId)).CanRead;
         }
 
+        /// <summary>Bir kanalda kişinin hakları: okur, yazar, yönetir (kulüp yöneticisi de yönetir). Kanal yoksa ya da
+        /// türü verilen tür değilse Channel boş döner.</summary>
+        public sealed record Rights(ObaChannel? Channel, bool CanRead, bool CanWrite, bool CanManage);
+
+        public async Task<Rights> RightsAsync(int channelId, string? type, int? userId, bool isStaff)
+        {
+            var channel = await _context.ObaChannels.Include(c => c.Oba).FirstOrDefaultAsync(c => c.Id == channelId && (type == null || c.Type == type));
+            if (channel?.Oba == null) return new Rights(null, false, false, false);
+            var (read, write) = await ChannelAsync(channel, userId);
+            var manage = read && (isStaff || await CanManageAsync(channel, userId));
+            return new Rights(channel, read, write, manage);
+        }
+
         /// <summary>Gizli kanalı okuyabilen kişiler: eklenenler, kurucu, açan ve "goster" rolü olanlar</summary>
         public async Task<HashSet<int>> PrivateChannelReadersAsync(ObaChannel channel)
         {

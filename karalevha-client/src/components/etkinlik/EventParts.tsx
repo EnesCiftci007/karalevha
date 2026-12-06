@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { Check, MapPin, Users } from 'lucide-react';
 import { api } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -20,6 +20,11 @@ export function DateBlock({ iso }: { iso: string }) {
   );
 }
 
+/** Etkinliğin E-Oba'daki kanalı; eski (kanalsız) etkinlik için E-Oba */
+export function eventLink(e: { channelId?: number | null; obaId?: number | null }): string {
+  return e.obaId && e.channelId ? `/e-oba/${e.obaId}?kanal=${e.channelId}` : '/e-oba';
+}
+
 export function eventTime(e: ClubEvent): string {
   return e.endsAt ? `${clock(e.startsAt)}–${clock(e.endsAt)}` : clock(e.startsAt);
 }
@@ -27,12 +32,13 @@ export function eventTime(e: ClubEvent): string {
 /** Katılıyorum / Katılmıyorum düğmesi */
 export function AttendButton({ event, onChange }: { event: ClubEvent; onChange: (e: ClubEvent) => void }) {
   const { user } = useAuth();
+  const location = useLocation();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const ended = new Date(event.endsAt ?? event.startsAt).getTime() < Date.now();
 
   if (!user) {
-    return <Link to="/auth" state={{ from: `/etkinlikler/${event.id}` }} className="btn-ikincil">Katılmak için giriş yap</Link>;
+    return <Link to="/auth" state={{ from: location.pathname + location.search }} className="btn-ikincil">Katılmak için giriş yap</Link>;
   }
   if (ended) return <span className="text-sm text-tebesir-silik">Bu etkinlik bitti</span>;
 
@@ -71,8 +77,8 @@ export function EventMeta({ event }: { event: ClubEvent }) {
   );
 }
 
-/** Etkinlik açma ve düzenleme formu */
-export function EventFormModal({ event, onSaved, onClose }: { event?: ClubEvent; onSaved: (e: ClubEvent) => void; onClose: () => void }) {
+/** Etkinlik açma ve düzenleme formu; yeni etkinlik verilen etkinlik kanalında açılır */
+export function EventFormModal({ event, channelId, onSaved, onClose }: { event?: ClubEvent; channelId?: number; onSaved: (e: ClubEvent) => void; onClose: () => void }) {
   const initialStart = event ? new Date(event.startsAt) : (() => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(17, 0, 0, 0); return d; })();
   const [title, setTitle] = useState(event?.title ?? '');
   const [description, setDescription] = useState(event?.description ?? '');
@@ -95,7 +101,7 @@ export function EventFormModal({ event, onSaved, onClose }: { event?: ClubEvent;
     setSaving(true);
     setError('');
     try {
-      const saved = await api<ClubEvent>(event ? `/api/etkinlik/${event.id}` : '/api/etkinlik', {
+      const saved = await api<ClubEvent>(event ? `/api/etkinlik/${event.id}` : channelId ? `/api/etkinlik/kanal/${channelId}` : '/api/etkinlik', {
         method: event ? 'PUT' : 'POST',
         body: JSON.stringify({
           title: title.trim(),

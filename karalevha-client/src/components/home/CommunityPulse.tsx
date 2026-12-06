@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight, CalendarX2, FolderGit2, Newspaper } from 'lucide-react';
 import { ClubEvent, Post, Project } from '../../types';
-import { eventTime } from '../etkinlik/EventParts';
+import { eventLink, eventTime } from '../etkinlik/EventParts';
 import { timeAgo } from '../../utils/time';
 
 const MONTHS = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
@@ -53,7 +53,7 @@ export default function CommunityPulse({ event, projects, posts }: CommunityPuls
             <p className="text-sm font-medium text-tebesir truncate">{event.title}</p>
             <p className="veri truncate">{eventTime(event)}{event.location ? ` · ${event.location}` : ''}</p>
           </div>
-          <Link to={`/etkinlikler/${event.id}`} className="shrink-0 inline-flex items-center gap-1 text-sm text-tebesir-soluk hover:text-isaret transition-colors">
+          <Link to={eventLink(event)} className="shrink-0 inline-flex items-center gap-1 text-sm text-tebesir-soluk hover:text-isaret transition-colors">
             {event.attending ? 'Detay' : 'Detay / Katıl'}
             <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
           </Link>

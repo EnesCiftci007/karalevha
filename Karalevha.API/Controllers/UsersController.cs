@@ -329,10 +329,10 @@ namespace Karalevha.API.Controllers
                 .Where(u => EF.Functions.ILike(u.Username, pattern, "\\"))
                 .OrderBy(u => u.Username).Take(take)
                 .Select(u => new { u.Username }).ToListAsync();
-            var events = await _context.Events.AsNoTracking()
+            var events = await EventsController.Public(_context).AsNoTracking()
                 .Where(e => EF.Functions.ILike(e.Title, pattern, "\\") || (e.Location != null && EF.Functions.ILike(e.Location, pattern, "\\")))
                 .OrderByDescending(e => e.StartsAt).Take(take)
-                .Select(e => new { e.Id, e.Title, e.StartsAt, e.Location }).ToListAsync();
+                .Select(e => new { e.Id, e.Title, e.StartsAt, e.Location, e.ChannelId, ObaId = e.Channel != null ? e.Channel.ObaId : (int?)null }).ToListAsync();
             var posts = await _context.Posts.AsNoTracking()
                 .Where(p => EF.Functions.ILike(p.Content, pattern, "\\"))
                 .OrderByDescending(p => p.CreatedAt).Take(take)

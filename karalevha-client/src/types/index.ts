@@ -206,6 +206,9 @@ export interface ClubEvent {
   endsAt?: string | null;
   createdById: number;
   createdBy: string;
+  /** Etkinliğin bulunduğu E-Oba etkinlik kanalı; boşsa eski kulüp etkinliği */
+  channelId?: number | null;
+  obaId?: number | null;
   attendeeCount: number;
   attending: boolean;
   attendees: string[];

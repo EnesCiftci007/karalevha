@@ -32,6 +32,9 @@ namespace Karalevha.API.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<int?>("ChannelId")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -62,6 +65,8 @@ namespace Karalevha.API.Migrations
                     b.HasIndex("CreatedById");
 
                     b.HasIndex("StartsAt");
+
+                    b.HasIndex("ChannelId", "StartsAt");
 
                     b.ToTable("Events");
                 });
@@ -149,6 +154,9 @@ namespace Karalevha.API.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<int?>("ChannelId")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -172,6 +180,8 @@ namespace Karalevha.API.Migrations
                         .HasColumnType("character varying(20)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ChannelId");
 
                     b.ToTable("Equipment");
                 });
@@ -1536,11 +1546,18 @@ namespace Karalevha.API.Migrations
 
             modelBuilder.Entity("Karalevha.API.Models.ClubEvent", b =>
                 {
+                    b.HasOne("Karalevha.API.Models.ObaChannel", "Channel")
+                        .WithMany()
+                        .HasForeignKey("ChannelId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
                     b.HasOne("Karalevha.API.Models.User", "CreatedBy")
                         .WithMany()
                         .HasForeignKey("CreatedById")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Channel");
 
                     b.Navigation("CreatedBy");
                 });
@@ -1573,6 +1590,16 @@ namespace Karalevha.API.Migrations
                     b.Navigation("Recipient");
 
                     b.Navigation("Sender");
+                });
+
+            modelBuilder.Entity("Karalevha.API.Models.Equipment", b =>
+                {
+                    b.HasOne("Karalevha.API.Models.ObaChannel", "Channel")
+                        .WithMany()
+                        .HasForeignKey("ChannelId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("Channel");
                 });
 
             modelBuilder.Entity("Karalevha.API.Models.EventAttendee", b =>

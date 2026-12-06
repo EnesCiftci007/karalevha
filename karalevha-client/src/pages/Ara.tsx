@@ -6,6 +6,7 @@ import { shortDay, timeAgo } from '../utils/time';
 import EmptyState from '../components/ui/EmptyState';
 import PageHeader from '../components/ui/PageHeader';
 import { SkeletonRows } from '../components/ui/Skeleton';
+import { eventLink } from '../components/etkinlik/EventParts';
 
 interface Results {
   /** match: adı eşleşmediyse neden bulunduğu, ör. "dosya: sema.kicad_sch" */
@@ -13,7 +14,7 @@ interface Results {
   models: { id: number; title: string; category: 'baski' | 'oyun'; uploader: string }[];
   obalar: { id: number; name: string; isPrivate: boolean; memberCount: number }[];
   users: { username: string }[];
-  events: { id: number; title: string; startsAt: string; location?: string | null }[];
+  events: { id: number; title: string; startsAt: string; location?: string | null; channelId?: number | null; obaId?: number | null }[];
   posts: { id: number; content: string; createdAt: string; username: string }[];
 }
 
@@ -112,7 +113,7 @@ export default function Ara() {
               meta: <span className="inline-flex items-center gap-1">{o.isPrivate && <Lock className="w-3 h-3" aria-label="Gizli" />}{o.memberCount} üye</span>,
             }))}
           />
-          <Group title="Etkinlikler" icon={CalendarDays} term={q} rows={results.events.map((e) => ({ to: `/etkinlikler/${e.id}`, title: e.title, meta: `${shortDay(new Date(e.startsAt))}${e.location ? ` · ${e.location}` : ''}` }))} />
+          <Group title="Etkinlikler" icon={CalendarDays} term={q} rows={results.events.map((e) => ({ to: eventLink(e), title: e.title, meta: `${shortDay(new Date(e.startsAt))}${e.location ? ` · ${e.location}` : ''}` }))} />
           <Group title="Akış" icon={Newspaper} term={q} rows={results.posts.map((p) => ({ to: `/akis#gonderi-${p.id}`, title: p.content.length > 120 ? p.content.slice(0, 120) + '…' : p.content, meta: `${p.username} · ${timeAgo(p.createdAt)}` }))} />
         </div>
       )}

@@ -13,8 +13,12 @@ namespace Karalevha.API.Models
         public const string Announcement = "duyuru";
         public const string Board = "pano";
         public const string Table = "tablo";
+        /// <summary>Etkinlik takvimi: yazabilenler etkinlik açar, herkes katılır</summary>
+        public const string Event = "etkinlik";
+        /// <summary>Atölye odası: kanalı yönetenler ekipman ekler, yazabilenler rezervasyon yapar</summary>
+        public const string Workshop = "atolye";
 
-        public static readonly string[] All = { Text, Announcement, Board, Table };
+        public static readonly string[] All = { Text, Announcement, Board, Table, Event, Workshop };
 
         /// <summary>Görev panosunun varsayılan sütunları (anahtar, başlık); kanal kendi sütunlarını belirlemediyse</summary>
         public static readonly (string Key, string Title)[] DefaultBoardColumns =

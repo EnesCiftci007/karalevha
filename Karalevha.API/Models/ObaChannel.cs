@@ -14,7 +14,7 @@ namespace Karalevha.API.Models
 
         [Required]
         [MaxLength(20)]
-        public string Type { get; set; } = ObaChannelTypes.Text; // text, duyuru, pano, tablo (ObaChannelTypes)
+        public string Type { get; set; } = ObaChannelTypes.Text; // text, duyuru, pano, tablo, etkinlik, atolye (ObaChannelTypes)
 
         [Required]
         [MaxLength(50)]

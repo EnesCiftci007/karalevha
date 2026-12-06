@@ -9,14 +9,12 @@ import AdminLink from './AdminLink';
 import { Logo, Wordmark } from '../brand/Brand';
 import { lastObaPath } from '../../utils/lastOba';
 
-const menuItems = [
-  { name: 'Ana sayfa', path: '/', end: true },
+// Ana sayfaya logodan gidilir. Etkinlikler ve atölye E-Oba'daki kanallarda.
+const menuItems: { name: string; path: string; end?: boolean }[] = [
   { name: 'Akış', path: '/akis' },
   { name: 'Projeler', path: '/projeler' },
-  { name: 'Market', path: '/market' },
+  { name: '3B Baskı İstasyonu', path: '/market' },
   { name: 'E-Oba', path: '/e-oba' },
-  { name: 'Atölye', path: '/atolye' },
-  { name: 'Etkinlikler', path: '/etkinlikler' },
 ];
 
 /** Üst menüdeki arama kutusu; Enter ile /ara sayfasına gider. "/" tuşu kutuya odaklanır. */

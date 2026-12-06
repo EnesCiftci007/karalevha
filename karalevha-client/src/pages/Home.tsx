@@ -117,7 +117,7 @@ export default function Home() {
             <div className="flex flex-wrap items-center gap-3 pointer-events-auto">
               {user ? (
                 <>
-                  <Link to="/atolye" className="btn-ikincil">Yazıcı ayır</Link>
+                  <Link to="/market" className="btn-ikincil">Baskı siparişi ver</Link>
                   <Link to={lastObaPath(user?.id)} className="btn-ana">Obalara git</Link>
                 </>
               ) : (

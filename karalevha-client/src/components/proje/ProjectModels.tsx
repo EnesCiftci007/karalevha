@@ -252,9 +252,6 @@ export default function ProjectModels({ projectId, canEdit, isProjectOwner = fal
               </a>
               <div className="flex items-center gap-2">
                 <LikeButton type="model" id={preview.id} counts={social.get(preview.id)} onChange={(p) => social.update(preview.id, p)} />
-                {preview.category === 'baski' && (
-                  <Link to={`/atolye?model=${preview.id}`} className="btn-ikincil">Yazıcı ayır</Link>
-                )}
                 {/* Market'e bu modelle git: dosya hazır gelir, yeniden yüklenmez */}
                 <Link
                   to={user ? `/market?kaynak=model:${preview.id}` : '/auth'}

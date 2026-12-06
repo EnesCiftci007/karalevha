@@ -4,10 +4,8 @@ import { Logo, Mascot, Wordmark } from '../brand/Brand';
 const links = [
   { to: '/akis', label: 'Akış' },
   { to: '/projeler', label: 'Projeler' },
-  { to: '/market', label: 'Market' },
+  { to: '/market', label: '3B Baskı İstasyonu' },
   { to: '/e-oba', label: 'E-Oba' },
-  { to: '/atolye', label: 'Atölye' },
-  { to: '/etkinlikler', label: 'Etkinlikler' },
   { to: '/gizlilik', label: 'Gizlilik' },
 ];
 

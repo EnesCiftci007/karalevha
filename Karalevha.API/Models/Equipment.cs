@@ -26,6 +26,11 @@ namespace Karalevha.API.Models
         [MaxLength(20)]
         public string Status { get; set; } = "hazir";
 
+        /// <summary>Ekipmanın bulunduğu atölye kanalı. Boşsa kanaldan önce eklenmiş eski bir kulüp ekipmanı.</summary>
+        public int? ChannelId { get; set; }
+        [ForeignKey("ChannelId")]
+        public ObaChannel? Channel { get; set; }
+
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     }
 

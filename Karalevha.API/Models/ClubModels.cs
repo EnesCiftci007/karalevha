@@ -28,6 +28,11 @@ namespace Karalevha.API.Models
         [ForeignKey("CreatedById")]
         public User? CreatedBy { get; set; }
 
+        /// <summary>Etkinliğin bulunduğu oba kanalı (etkinlik türü). Boşsa kanaldan önce açılmış eski bir kulüp etkinliği.</summary>
+        public int? ChannelId { get; set; }
+        [ForeignKey("ChannelId")]
+        public ObaChannel? Channel { get; set; }
+
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     }
 

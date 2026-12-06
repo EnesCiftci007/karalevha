@@ -1,18 +1,19 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import type * as signalR from '@microsoft/signalr';
 import { ChevronLeft, ChevronRight, Flame, Pencil, Plus, Printer, Scissors, Trash2, Wrench, type LucideIcon } from 'lucide-react';
-import { api } from '../services/api';
-import { useAuth } from '../context/AuthContext';
-import { Equipment, PrintModel, Reservation } from '../types';
-import { addDays, clock, combine, dateInput, shortDay, startOfWeek } from '../utils/time';
-import Badge from '../components/ui/Badge';
-import ConfirmDialog from '../components/ui/ConfirmDialog';
-import EmptyState from '../components/ui/EmptyState';
-import Field from '../components/ui/Field';
-import ItemMenu from '../components/ui/ItemMenu';
-import Modal from '../components/ui/Modal';
-import PageHeader from '../components/ui/PageHeader';
-import Skeleton from '../components/ui/Skeleton';
+import { api } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
+import { Equipment, PrintModel, Reservation } from '../../types';
+import { addDays, clock, combine, dateInput, shortDay, startOfWeek } from '../../utils/time';
+import Badge from '../ui/Badge';
+import ConfirmDialog from '../ui/ConfirmDialog';
+import EmptyState from '../ui/EmptyState';
+import Field from '../ui/Field';
+import ItemMenu from '../ui/ItemMenu';
+import Modal from '../ui/Modal';
+import Skeleton from '../ui/Skeleton';
+import { useChannelUpdates } from './useChannelUpdates';
 
 const KINDS: Record<Equipment['kind'], { label: string; icon: LucideIcon }> = {
   yazici: { label: '3B yazıcı', icon: Printer },
@@ -35,9 +36,9 @@ function statusOf(e: Equipment) {
   return <Badge tone="basari">Boş</Badge>;
 }
 
-/* ------------------------------------------------------------------ Ekipman formu (yönetici) */
+/* ------------------------------------------------------------------ Ekipman formu (atölyeyi yönetenler) */
 
-function EquipmentForm({ item, onSaved, onClose }: { item?: Equipment; onSaved: () => void; onClose: () => void }) {
+function EquipmentForm({ channelId, item, onSaved, onClose }: { channelId: number; item?: Equipment; onSaved: () => void; onClose: () => void }) {
   const [name, setName] = useState(item?.name ?? '');
   const [kind, setKind] = useState<Equipment['kind']>(item?.kind ?? 'yazici');
   const [description, setDescription] = useState(item?.description ?? '');
@@ -53,7 +54,7 @@ function EquipmentForm({ item, onSaved, onClose }: { item?: Equipment; onSaved: 
     try {
       await api(item ? `/api/atolye/ekipman/${item.id}` : '/api/atolye/ekipman', {
         method: item ? 'PUT' : 'POST',
-        body: JSON.stringify({ name: name.trim(), kind, description: description.trim(), status }),
+        body: JSON.stringify({ name: name.trim(), kind, description: description.trim(), status, channelId }),
       });
       onSaved();
       onClose();
@@ -108,14 +109,12 @@ function ReserveForm({
   equipment,
   models,
   draft,
-  initialModelId,
   onSaved,
   onClose,
 }: {
   equipment: Equipment[];
   models: PrintModel[];
   draft: ReserveDraft;
-  initialModelId: number | null;
   onSaved: (r: Reservation) => void;
   onClose: () => void;
 }) {
@@ -124,7 +123,7 @@ function ReserveForm({
   const [start, setStart] = useState(draft.start);
   const [end, setEnd] = useState(draft.end);
   const [note, setNote] = useState('');
-  const [modelId, setModelId] = useState<string>(initialModelId ? String(initialModelId) : '');
+  const [modelId, setModelId] = useState<string>('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -217,12 +216,18 @@ function ReserveForm({
   );
 }
 
-/* ------------------------------------------------------------------ Sayfa */
+/* ------------------------------------------------------------------ Kanal */
 
-export default function Atolye() {
+/**
+ * Atölye kanalı: ekipman listesi, seçilen ekipmanın haftalık takvimi ve kişinin bu atölyedeki rezervasyonları.
+ * Ekipmanı atölyeyi yönetenler ekler; kanala yazabilen herkes boş bir saate tıklayıp yer ayırır.
+ */
+export default function AtolyeKanali({ channelId, connection }: { channelId: number; connection: signalR.HubConnection | null }) {
   const { user } = useAuth();
-  const [params, setParams] = useSearchParams();
+  const location = useLocation();
   const [equipment, setEquipment] = useState<Equipment[] | null>(null);
+  const [canWrite, setCanWrite] = useState(false);
+  const [canManage, setCanManage] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
@@ -235,29 +240,29 @@ export default function Atolye() {
   const [toDeleteEquipment, setToDeleteEquipment] = useState<Equipment | null>(null);
   const [toCancel, setToCancel] = useState<Reservation | null>(null);
 
-  // 3B Modeller'deki "Bunu basmak istiyorum" bağlantısı ?model=ID ile gelir
-  const requestedModel = params.get('model') ? Number(params.get('model')) : null;
-
   const loadEquipment = useCallback(() => {
-    api<Equipment[]>('/api/atolye/ekipman')
-      .then((list) => {
-        setEquipment(list);
-        setSelectedId((current) => current ?? list.find((e) => e.kind === 'yazici')?.id ?? list[0]?.id ?? null);
+    api<{ items: Equipment[]; canWrite: boolean; canManage: boolean }>(`/api/atolye/ekipman?kanal=${channelId}`)
+      .then((d) => {
+        setEquipment(d.items);
+        setCanWrite(d.canWrite);
+        setCanManage(d.canManage);
+        setLoadError('');
+        setSelectedId((current) => (current != null && d.items.some((e) => e.id === current) ? current : d.items.find((e) => e.kind === 'yazici')?.id ?? d.items[0]?.id ?? null));
       })
       .catch((err) => {
         setLoadError(err instanceof Error ? err.message : 'Ekipmanlar yüklenemedi.');
         setEquipment([]);
       });
-  }, []);
+  }, [channelId]);
 
   const loadWeek = useCallback(() => {
     if (selectedId == null) return;
     const from = weekStart.toISOString();
     const to = addDays(weekStart, 7).toISOString();
-    api<Reservation[]>(`/api/atolye/rezervasyon?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&equipmentId=${selectedId}`)
+    api<Reservation[]>(`/api/atolye/rezervasyon?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&equipmentId=${selectedId}&kanal=${channelId}`)
       .then(setReservations)
       .catch(() => setReservations([]));
-  }, [selectedId, weekStart]);
+  }, [selectedId, weekStart, channelId]);
 
   const loadMine = useCallback(() => {
     if (!user) return setMine([]);
@@ -270,26 +275,19 @@ export default function Atolye() {
   useEffect(() => {
     api<PrintModel[]>('/api/printmodels?category=baski&take=100').then(setModels).catch(() => {});
   }, []);
+  useChannelUpdates(connection, channelId, () => {
+    loadEquipment();
+    loadWeek();
+    loadMine();
+  });
 
-  // Model bağlantısıyla gelindiyse ilk boş yazıcı için formu aç
-  useEffect(() => {
-    if (!requestedModel || !user || !equipment || draft) return;
-    const printer = equipment.find((e) => e.kind === 'yazici' && e.status === 'hazir');
-    if (!printer) return;
-    const next = new Date();
-    next.setMinutes(next.getMinutes() < 30 ? 30 : 60, 0, 0);
-    const hh = Math.min(Math.max(next.getHours(), FIRST_HOUR), LAST_HOUR - 2);
-    const time = `${String(hh).padStart(2, '0')}:${next.getHours() === hh ? String(next.getMinutes()).padStart(2, '0') : '00'}`;
-    setDraft({ equipmentId: printer.id, date: dateInput(next), start: time, end: TIMES[TIMES.indexOf(time) + 4] ?? TIMES[TIMES.length - 1] });
-  }, [requestedModel, user, equipment, draft]);
-
+  const mineHere = mine.filter((r) => equipment?.some((e) => e.id === r.equipmentId));
   const selected = equipment?.find((e) => e.id === selectedId) ?? null;
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart]);
   const today = dateInput(new Date());
 
   const openSlot = (day: Date, hour: number) => {
-    if (!selected) return;
-    if (!user) return;
+    if (!selected || !canWrite) return;
     const slot = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour);
     if (slot.getTime() + 60 * 60 * 1000 < Date.now()) return; // geçmiş saat
     const start = `${String(hour).padStart(2, '0')}:00`;
@@ -297,21 +295,18 @@ export default function Atolye() {
   };
 
   return (
-    <div>
-      <PageHeader
-        title="Atölye"
-        description="Yazıcı, lehim istasyonu ve diğer ekipmanların takvimi. Boş bir saate tıklayarak yerini ayır."
-        action={
-          user?.isAdmin ? (
-            <button type="button" className="btn-ikincil" onClick={() => setEquipmentForm({})}>
-              <Plus className="w-4 h-4" />
-              Ekipman ekle
-            </button>
-          ) : !user ? (
-            <Link to="/auth" state={{ from: '/atolye' }} className="btn-ikincil">Rezervasyon için giriş yap</Link>
-          ) : undefined
-        }
-      />
+    <div className="flex-1 overflow-y-auto px-3 sm:px-6 py-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+        <p className="text-sm text-tebesir-soluk">Ekipman takvimi. Boş bir saate tıklayarak yerini ayır.</p>
+        {canManage ? (
+          <button type="button" className="btn-ikincil" onClick={() => setEquipmentForm({})}>
+            <Plus className="w-4 h-4" />
+            Ekipman ekle
+          </button>
+        ) : !user ? (
+          <Link to="/auth" state={{ from: location.pathname + location.search }} className="btn-ikincil">Rezervasyon için giriş yap</Link>
+        ) : null}
+      </div>
 
       {loadError && (
         <p role="alert" className="mb-4 text-sm text-hata">{loadError}</p>
@@ -322,8 +317,8 @@ export default function Atolye() {
         <EmptyState
           icon={Printer}
           title="Henüz ekipman eklenmemiş"
-          description={user?.isAdmin ? 'Kulübün yazıcılarını ve istasyonlarını ekle; üyeler takvimden yer ayırsın.' : 'Kulüp yöneticisi ekipmanları eklediğinde burada görünecek.'}
-          action={user?.isAdmin && <button className="btn-ikincil" onClick={() => setEquipmentForm({})}>İlk ekipmanı ekle</button>}
+          description={canManage ? 'Yazıcıları ve istasyonları ekle; üyeler takvimden yer ayırsın.' : 'Atölyeyi yönetenler ekipman eklediğinde burada görünecek.'}
+          action={canManage && <button className="btn-ikincil" onClick={() => setEquipmentForm({})}>İlk ekipmanı ekle</button>}
         />
       ) : (
         <>
@@ -342,7 +337,7 @@ export default function Atolye() {
                     <p className="text-base font-semibold text-tebesir truncate">{e.name}</p>
                     <div className="mt-2">{statusOf(e)}</div>
                   </button>
-                  {user?.isAdmin && (
+                  {canManage && (
                     <div className="absolute top-3 right-3">
                       <ItemMenu
                         label={`${e.name} seçenekleri`}
@@ -408,7 +403,7 @@ export default function Atolye() {
                         {Array.from({ length: LAST_HOUR - FIRST_HOUR }, (_, i) => {
                           const hour = FIRST_HOUR + i;
                           const past = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour + 1).getTime() < Date.now();
-                          const clickable = !!user && !past && selected.status === 'hazir';
+                          const clickable = canWrite && !past && selected.status === 'hazir';
                           return (
                             <button
                               key={hour}
@@ -447,7 +442,7 @@ export default function Atolye() {
                   })}
                 </div>
               </div>
-              {user && selected.status === 'hazir' && (
+              {canWrite && selected.status === 'hazir' && (
                 <p className="mt-2 text-xs text-tebesir-silik">Boş bir saate tıkla; süreyi formda değiştirebilirsin. En fazla 12 saat, 30 gün ileriye.</p>
               )}
             </section>
@@ -457,11 +452,11 @@ export default function Atolye() {
           {user && (
             <section className="mt-12">
               <h2 className="font-display font-semibold text-lg text-tebesir mb-4">Rezervasyonlarım</h2>
-              {mine.length === 0 ? (
+              {mineHere.length === 0 ? (
                 <p className="text-sm text-tebesir-silik">Yaklaşan rezervasyonun yok.</p>
               ) : (
                 <ul className="kart divide-y divide-levha-cizgi">
-                  {mine.map((r) => (
+                  {mineHere.map((r) => (
                     <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
                       <span className="text-sm font-medium text-tebesir">{r.equipmentName}</span>
                       <span className="text-sm text-tebesir-soluk">{shortDay(new Date(r.startsAt))} · <span className="veri">{clock(r.startsAt)}–{clock(r.endsAt)}</span></span>
@@ -481,11 +476,7 @@ export default function Atolye() {
           equipment={equipment}
           models={models}
           draft={draft}
-          initialModelId={requestedModel}
-          onClose={() => {
-            setDraft(null);
-            if (requestedModel) setParams({}, { replace: true });
-          }}
+          onClose={() => setDraft(null)}
           onSaved={(r) => {
             if (r.equipmentId !== selectedId) setSelectedId(r.equipmentId);
             else loadWeek();
@@ -494,7 +485,7 @@ export default function Atolye() {
           }}
         />
       )}
-      {equipmentForm && <EquipmentForm item={equipmentForm.item} onSaved={loadEquipment} onClose={() => setEquipmentForm(null)} />}
+      {equipmentForm && <EquipmentForm channelId={channelId} item={equipmentForm.item} onSaved={loadEquipment} onClose={() => setEquipmentForm(null)} />}
       {toDeleteEquipment && (
         <ConfirmDialog
           title="Ekipman silinsin mi?"
