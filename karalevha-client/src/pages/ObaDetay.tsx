@@ -14,6 +14,7 @@ import Skeleton from '../components/ui/Skeleton';
 import { fullDate } from '../utils/time';
 import { Oba } from '../types';
 import { forgetOba, lastChannelOf, rememberOba } from '../utils/lastOba';
+import ObaRail from '../components/oba/ObaRail';
 import Attachment, { FileTypeIcon } from '../components/oba/Attachment';
 import FileViewer from '../components/oba/FileViewer';
 import ItemMenu from '../components/ui/ItemMenu';
@@ -38,7 +39,23 @@ interface Message {
   uploading?: boolean; // sadece istemcide: dosya henüz sunucuya gidiyor
 }
 
+/**
+ * Oba ekranı: solda üyesi olunan obaların şeridi (obalar arası hızlı geçiş), sağda açık obanın kanalları ve
+ * içeriği. Oba değişince içerik baştan kurulur (key), şerit yerinde kalır.
+ */
 export default function ObaDetay() {
+  const { id } = useParams();
+  return (
+    <div className="h-full flex overflow-hidden">
+      <ObaRail activeId={Number(id)} />
+      <div className="flex-1 min-w-0">
+        <ObaIcerik key={id} />
+      </div>
+    </div>
+  );
+}
+
+function ObaIcerik() {
   const { id } = useParams();
   const { user } = useAuth();
   const [channels, setChannels] = useState<Channel[]>([]);

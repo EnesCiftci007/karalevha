@@ -17,6 +17,16 @@ _(yok)_
 
 ## Değişiklik günlüğü
 
+### 2026-12-06 · deneme/oba-serit (deneme dalı, main'e birleştirilmedi)
+- **Ne:** Oba ekranının en soluna ince bir şerit: kişinin üyesi olduğu obalar (oba renginde baş harfler),
+  tıklayınca o obanın son açık kanalına geçiş; açık oba solda çizgiyle işaretli. Alttaki "+" oba listesine
+  (`/e-oba`) gider. Oba değişince içerik baştan kurulur, şerit yerinde kalır. Mobilde şerit gizli.
+- **Dosyalar:** `karalevha-client/src/components/oba/ObaRail.tsx` (yeni), `karalevha-client/src/pages/ObaDetay.tsx`
+- **Migration:** yok (mevcut `GET /api/obalar` kullanılıyor)
+- **Test:** tsc, lint (yeni uyarı yok), build; e2e 6/6; tarayıcıda iki oba arasında geçiş ve geçişten sonra
+  mesaj gönderme denendi. API testleri çalıştırılmadı (sunucu değişmedi).
+- **Açık kalan:** Kullanıcının denemesi bekleniyor. Mobil görünüm şeritsiz bırakıldı.
+
 ### 2026-12-06 · main · 842645f
 - **Ne:** Üst menüden "Ana sayfa" kaldırıldı; ana sayfaya logodan gidiliyor. Atölye ve Etkinlikler yerinde kaldı
   (obalara taşınması konuşuldu, kullanıcı şimdilik istemedi).
