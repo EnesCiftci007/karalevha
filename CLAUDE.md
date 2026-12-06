@@ -17,6 +17,15 @@ _(yok)_
 
 ## Değişiklik günlüğü
 
+### 2026-12-06 · main · 842645f
+- **Ne:** Üst menüden "Ana sayfa" kaldırıldı; ana sayfaya logodan gidiliyor. Atölye ve Etkinlikler yerinde kaldı
+  (obalara taşınması konuşuldu, kullanıcı şimdilik istemedi).
+- **Dosyalar:** `karalevha-client/src/components/layout/Navbar.tsx`
+- **Migration:** yok
+- **Test:** tsc ve build temiz, lint'te yeni uyarı yok; tarayıcıda menü kontrol edildi (Akış, Projeler, Market,
+  E-Oba, Atölye, Etkinlikler). API/e2e testleri çalıştırılmadı (yalnızca menü dizisi değişti).
+- **Açık kalan:** push edilmedi.
+
 ### 2026-12-06 · main · 9d95db4
 - **Ne:** Atölyede aynı ekipmana aynı anda gelen rezervasyon isteklerinden biri 500 hatası (deadlock)
   alıyordu. Artık ekipman başına kilitle sırayla işleniyor; ikinci istek kimin hangi saati tuttuğunu söyleyen
