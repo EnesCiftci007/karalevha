@@ -44,6 +44,16 @@ _(yok)_
   mesaj gönderme denendi. API testleri çalıştırılmadı (sunucu değişmedi).
 - **Açık kalan:** Kullanıcının denemesi bekleniyor. Mobil görünüm şeritsiz bırakıldı.
 
+### 2026-12-06 · deneme/kirmizi-vurgu (deneme dalı, main'den açıldı, birleştirilmedi)
+- **Ne:** Vurgu rengi (`isaret`) neon sarı-yeşilden (#d4ff3d) kırmızıya çekildi (önce #ef4444, kullanıcının isteğiyle sonra #cd1919; üstüne gelince #e03434):
+  ana düğmeler, etkin sekme, odak çizgisi, logo rengi, favicon, ana sayfadaki 3B sahne işareti, kod vurgusu.
+  Logonun şekline dokunulmadı. #cd1919 üstündeki koyu düğme yazısının kontrastı düşük (~3,5:1); beyaz yazı önerildi.
+- **Dosyalar:** `tailwind.config.js`, `src/index.css`, `public/favicon.svg`, `components/home/PrintScene.tsx`,
+  `components/kod/CodeBlock.tsx`
+- **Migration:** yok
+- **Test:** tsc temiz; tarayıcıda ana sayfa ve E-Oba listesine bakıldı. API/e2e çalıştırılmadı (yalnızca renk).
+- **Açık kalan:** Hata rengi (`hata`, #f2836f) de kırmızımsı; vurguyla karışabilir. Kullanıcının kararı bekleniyor.
+
 ### 2026-12-06 · main · 842645f
 - **Ne:** Üst menüden "Ana sayfa" kaldırıldı; ana sayfaya logodan gidiliyor. Atölye ve Etkinlikler yerinde kaldı
   (obalara taşınması konuşuldu, kullanıcı şimdilik istemedi).
