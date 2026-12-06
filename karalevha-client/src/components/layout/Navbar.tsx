@@ -11,7 +11,6 @@ import { lastObaPath } from '../../utils/lastOba';
 const menuItems: { name: string; path: string; end?: boolean }[] = [
   { name: 'Akış', path: '/akis' },
   { name: 'Projeler', path: '/projeler' },
-  { name: 'Market', path: '/market' },
   { name: 'E-Oba', path: '/e-oba' },
   { name: 'Atölye', path: '/atolye' },
   { name: 'Etkinlikler', path: '/etkinlikler' },

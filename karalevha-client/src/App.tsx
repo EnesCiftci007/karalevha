@@ -1,6 +1,6 @@
 import { Suspense, lazy } from 'react';
 import { ReportProvider } from './components/ui/Report';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import MainLayout from './components/layout/MainLayout';
 import ErrorBoundary from './components/ui/ErrorBoundary';
@@ -11,7 +11,6 @@ import { NotFound } from './pages/NotFound';
 const EOba = lazy(() => import('./pages/EOba'));
 const ObaDetay = lazy(() => import('./pages/ObaDetay'));
 const Akis = lazy(() => import('./pages/Akis'));
-const Market = lazy(() => import('./pages/Market'));
 const ModelYonlendir = lazy(() => import('./pages/ModelYonlendir'));
 const ObaDavet = lazy(() => import('./pages/ObaDavet'));
 const Yonetim = lazy(() => import('./pages/Yonetim'));
@@ -41,6 +40,12 @@ const page = (el: React.ReactNode) => (
   </ErrorBoundary>
 );
 
+/** Market, Atölye sayfasına katıldı: eski bağlantılar ve bildirimler (?sekme=, ?kaynak=) oraya gider */
+function MarketYonlendir() {
+  const { search } = useLocation();
+  return <Navigate to={`/atolye${search}`} replace />;
+}
+
 function App() {
   return (
     <ErrorBoundary>
@@ -60,7 +65,7 @@ function App() {
                 <Route path="e-oba" element={page(<EOba />)} />
                 <Route path="e-oba/:id" element={page(<ObaDetay />)} />
                 <Route path="e-oba/davet/:kod" element={page(<ObaDavet />)} />
-                <Route path="market" element={page(<Market />)} />
+                <Route path="market" element={<MarketYonlendir />} />
                 {/* Modeller projelere taşındı: eski bağlantılar modelin projesine gider */}
                 <Route path="model/:id" element={page(<ModelYonlendir />)} />
                 <Route path="baski-istasyonu" element={page(<ModelYonlendir />)} />

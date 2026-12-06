@@ -9,7 +9,7 @@ using Karalevha.API.Services;
 namespace Karalevha.API.Controllers
 {
     /// <summary>
-    /// Market: kulüp atölyesinden üretim siparişi (CNC, lazer, 3B baskı, PCB).
+    /// Atölye siparişleri: kulüp atölyesinden üretim talebi (şimdilik yalnızca 3B baskı). Adresler eski adıyla "market" kaldı.
     /// Demo: ödeme yok. Kişi dosyasını gönderir; yöneticiler fiyat verir ve durumu ilerletir.
     /// Tasarım dosyaları wwwroot dışında durur, yalnızca sahibi ve yöneticiler indirir.
     /// </summary>
@@ -36,7 +36,7 @@ namespace Karalevha.API.Controllers
         {
             o.Id,
             o.Service,
-            ServiceName = MarketCatalog.Find(o.Service)?.Name ?? o.Service,
+            ServiceName = MarketCatalog.NameOf(o.Service),
             o.Material,
             o.Quantity,
             o.Dimensions,
@@ -170,7 +170,7 @@ namespace Karalevha.API.Controllers
             var me = CurrentUser.NameOf(User);
             var staff = await _context.Users.Where(u => u.Role == Roles.Admin || u.Role == Roles.Owner).Select(u => u.Id).ToListAsync();
             foreach (var id in staff)
-                _notifications.Add(id, userId, $"{me} yeni bir {def.Name.ToLowerInvariant()} siparişi verdi.", "/market?sekme=gelen");
+                _notifications.Add(id, userId, $"{me} yeni bir {def.Name.ToLowerInvariant()} siparişi verdi.", "/atolye?sekme=gelen");
             try
             {
                 await _context.SaveChangesAsync();
@@ -232,7 +232,7 @@ namespace Karalevha.API.Controllers
 
         /// <summary>Durum değişikliğini kaydeder ve karşı tarafa bildirir.</summary>
         private void Notify(MarketOrder order, int toUserId, string text) =>
-            _notifications.Add(toUserId, CurrentUser.IdOf(User), text, toUserId == order.UserId ? "/market?sekme=siparislerim" : "/market?sekme=gelen");
+            _notifications.Add(toUserId, CurrentUser.IdOf(User), text, toUserId == order.UserId ? "/atolye?sekme=siparislerim" : "/atolye?sekme=gelen");
 
         // POST: api/market/siparis/{id}/onay   — sahibi, fiyat verilmiş siparişi onaylar
         [HttpPost("siparis/{id:int}/onay")]
@@ -298,7 +298,7 @@ namespace Karalevha.API.Controllers
 
             if (changed)
             {
-                var service = MarketCatalog.Find(order.Service)?.Name ?? order.Service;
+                var service = MarketCatalog.NameOf(order.Service);
                 var priceText = dto.Status == MarketStatus.Quoted && dto.Price != null ? $" Fiyat: {dto.Price:0.##} TL." : "";
                 Notify(order, order.UserId, $"{service} siparişin (#{order.Id}) {MarketStatus.Label(dto.Status)}.{priceText}");
             }

@@ -55,7 +55,7 @@ public class AccountTests(ApiFactory api)
         await me.Post($"/api/yorum/project/{theirs}", new { content = "benim yorumum" });
         await me.Post($"/api/begeni/project/{theirs}");
         await me.Post("/api/posts", new { content = "benim gönderim" });
-        var order = await me.Upload("/api/market/siparis", "file", "p.dxf", TestFiles.Text("0\nSECTION\n"), new Dictionary<string, string> { ["service"] = "lazer", ["material"] = "Akrilik 3 mm", ["quantity"] = "1" });
+        var order = await me.Upload("/api/market/siparis", "file", "p.stl", TestFiles.Stl, new Dictionary<string, string> { ["service"] = "baski", ["material"] = "PLA", ["quantity"] = "1" });
         var oba = (await me.Post("/api/obalar", new { name = "Yalnız oba " + Guid.NewGuid().ToString("N")[..5], description = "x", color = "#d4ff3d" }))["id"].GetValue<int>();
 
         string storedOrder;
