@@ -3,7 +3,7 @@ import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom'
 import * as signalR from '@microsoft/signalr';
 import { api, apiFetch, API_URL, hubOptions } from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import { Hash, Send, ChevronLeft, MessageSquare, Lock, Menu, X, Paperclip, FolderOpen, Trash2, Plus, Pencil, LogOut, Link2, Flag } from 'lucide-react';
+import { Hash, Send, ChevronLeft, MessageSquare, Lock, Menu, X, Paperclip, FolderOpen, Trash2, Plus, Pencil, LogOut, Link2, Flag, Users } from 'lucide-react';
 import { useReport } from '../components/ui/Report';
 import InviteModal from '../components/oba/InviteModal';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
@@ -15,6 +15,15 @@ import { fullDate } from '../utils/time';
 import { Oba } from '../types';
 import { forgetOba, lastChannelOf, rememberOba } from '../utils/lastOba';
 import ObaRail from '../components/oba/ObaRail';
+import MembersPanel from '../components/oba/MembersPanel';
+
+const MEMBERS_KEY = 'karalevha:uye-paneli';
+/** Üye paneli geniş ekranda sohbetin yanında durur (kişi kapattıysa kapalı kalır); dar ekranda sohbetin
+ * üstüne açıldığı için her seferinde kapalı başlar */
+function membersOpenAtStart() {
+  if (!window.matchMedia('(min-width: 1280px)').matches) return false;
+  return localStorage.getItem(MEMBERS_KEY) !== '0';
+}
 import Attachment, { FileTypeIcon } from '../components/oba/Attachment';
 import FileViewer from '../components/oba/FileViewer';
 import ItemMenu from '../components/ui/ItemMenu';
@@ -86,6 +95,17 @@ function ObaIcerik() {
   const [accessNotice, setAccessNotice] = useState('');
   const [viewer, setViewer] = useState<{ messageId: number; file: ObaFile } | null>(null);
   const [showFiles, setShowFiles] = useState(false);
+  const [showMembers, setShowMembersState] = useState(membersOpenAtStart);
+  const setShowMembers = (open: boolean) => {
+    setShowMembersState(open);
+    // Yalnızca geniş ekrandaki tercih hatırlanır (dar ekranda panel zaten kapalı başlar)
+    if (!window.matchMedia('(min-width: 1280px)').matches) return;
+    try {
+      localStorage.setItem(MEMBERS_KEY, open ? '1' : '0');
+    } catch {
+      // gizli pencere: kaydedilmez
+    }
+  };
   const [dragOver, setDragOver] = useState(false);
   const [obaName, setObaName] = useState<string | null>(null);
   const [obaOwner, setObaOwner] = useState<string | null>(null);
@@ -701,6 +721,16 @@ function ObaIcerik() {
             <span className="hidden sm:inline">Dosyalar</span>
             {sharedFiles.length > 0 && <span className="veri">{sharedFiles.length}</span>}
           </button>
+          <button
+            type="button"
+            onClick={() => setShowMembers(!showMembers)}
+            aria-pressed={showMembers}
+            aria-label="Üye listesi"
+            title="Üye listesi"
+            className={`btn-sade h-8 px-2 ${showMembers ? 'bg-levha-yuzey text-tebesir' : ''}`}
+          >
+            <Users className="w-4 h-4" aria-hidden="true" />
+          </button>
         </header>
 
         {/* Mesajlar */}
@@ -907,6 +937,15 @@ function ObaIcerik() {
           </div>
         )}
       </section>
+
+      {/* ÜYELER */}
+      {showMembers && (
+        <MembersPanel
+          obaId={Number(id)}
+          onlyIds={activeChannel?.isPrivate && channelInfo ? [channelInfo.ownerId, ...(channelInfo.createdById ? [channelInfo.createdById] : []), ...channelInfo.members.map((m) => m.id)] : null}
+          onClose={() => setShowMembers(false)}
+        />
+      )}
 
       {toDelete && (
         <ConfirmDialog

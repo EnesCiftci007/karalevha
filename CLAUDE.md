@@ -18,6 +18,23 @@ _(yok)_
 ## Değişiklik günlüğü
 
 ### 2026-12-06 · deneme/oba-serit (deneme dalı, main'e birleştirilmedi)
+- **Ne:** Oba ekranının sağına üye paneli: kurucu ve üyeler, çevrimiçi olanlar üstte, çevrimdışılar soluk,
+  kurucuda taç. Gizli kanalda yalnızca o kanalı görebilenler listelenir. Kanal başlığındaki kişi simgesiyle
+  açılıp kapanır; geniş ekranda (1280px+) sohbetin yanında durur ve tercih hatırlanır, dar ekranda kapalı
+  başlar ve sohbetin üstüne açılır. Çevrimiçi durumu: açık sekme bildirim bağlantısı üzerinden dakikada bir
+  "Nabiz" gönderir, son 2 dakikada görülen çevrimiçi sayılır (birden fazla API örneğinde de doğru).
+  Misafire çevrimiçi bilgisi verilmez.
+- **Dosyalar:** `Services/Presence.cs` (yeni), `Hubs/NotificationHub.cs`, `Controllers/ObaChannelsController.cs`
+  (`GET api/obachannels/{obaId}/uyeler`), `Models/User.cs`; istemcide `components/oba/MembersPanel.tsx` (yeni),
+  `pages/ObaDetay.tsx`, `components/layout/NotificationBell.tsx`
+- **Migration:** `UserLastSeen` — `ALTER TABLE "Users" ADD "LastSeenAt" timestamp with time zone NULL;`
+  (yalnızca ekleme, mevcut veriye dokunmaz)
+- **Test:** API 147/147 (yeni `ObaMemberListTests`), e2e 6/6, tsc, lint (hata yok), build; tarayıcıda geniş
+  ve dar ekranda denendi.
+- **Açık kalan:** Kullanıcının denemesi bekleniyor. "Boşta" durumu ve üyeye tıklayınca açılan kart yok
+  (şimdilik profile gidiyor).
+
+### 2026-12-06 · deneme/oba-serit (deneme dalı, main'e birleştirilmedi)
 - **Ne:** Oba ekranının en soluna ince bir şerit: kişinin üyesi olduğu obalar (oba renginde baş harfler),
   tıklayınca o obanın son açık kanalına geçiş; açık oba solda çizgiyle işaretli. Alttaki "+" oba listesine
   (`/e-oba`) gider. Oba değişince içerik baştan kurulur, şerit yerinde kalır. Mobilde şerit gizli.

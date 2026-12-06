@@ -57,6 +57,7 @@ builder.Services.AddScoped<ObaAccess>();
 builder.Services.AddScoped<AccountDeletion>();
 // Canlı sohbet bağlantıları ve erişim değişince yeniden kontrol (gizli kanallar)
 builder.Services.AddSingleton<ChatConnections>();
+builder.Services.AddSingleton<Presence>();
 // Canlı olaylar bütün API örneklerine (PostgreSQL NOTIFY; dinleyicisi RoleChangeListener)
 builder.Services.AddSingleton<HubRelay>();
 builder.Services.AddScoped<ChannelAccessGuard>();

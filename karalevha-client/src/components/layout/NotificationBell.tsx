@@ -47,7 +47,16 @@ export default function NotificationBell() {
     });
     connection.onreconnected(refreshCount); // kopukken gelenler sayıya eklensin
     connection.start().catch(() => {});
+    // Açık sekme dakikada bir sinyal gönderir: oba üye listesinde çevrimiçi görünürsün
+    const ping = () => {
+      if (connection.state === signalR.HubConnectionState.Connected)
+        connection.invoke('Nabiz').catch(() => {});
+    };
+    const pulse = window.setInterval(ping, 60_000);
+    document.addEventListener('visibilitychange', ping);
     return () => {
+      window.clearInterval(pulse);
+      document.removeEventListener('visibilitychange', ping);
       connection.stop().catch(() => {});
     };
   }, [refreshCount]);
