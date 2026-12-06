@@ -17,6 +17,17 @@ _(yok)_
 
 ## Değişiklik günlüğü
 
+### 2026-12-06 · main · 20cebe4
+- **Ne:** `deneme/oba-serit` (sol oba şeridi, sağda çevrimiçi üye paneli) ve `deneme/kirmizi-vurgu`
+  (vurgu rengi #cd1919) kullanıcının isteğiyle `main`'e birleştirildi ve pushlandı. Ayrıntılar aşağıdaki
+  iki deneme kaydında.
+- **Dosyalar:** iki dalın dosyaları; çakışma yalnızca bu günlükte oldu, iki kayıt da korundu.
+- **Migration:** `UserLastSeen` — `Users` tablosuna boş bırakılabilir `LastSeenAt` sütunu. API açılışta
+  canlı veritabanına kendisi uygular; mevcut veriye dokunmaz.
+- **Test:** birleşmiş `main` üzerinde API 147/147, lint (hata yok, eski uyarılar), tsc, build, e2e 6/6.
+- **Açık kalan:** Canlıdaki dağıtım (Render/Vercel) izlenmedi. Düğme yazısı kontrastı (~3,5:1) ve
+  `hata` renginin vurguya yakınlığı duruyor; kullanıcı şimdilik böyle istedi.
+
 ### 2026-12-06 · deneme/oba-serit (deneme dalı, main'e birleştirilmedi)
 - **Ne:** Oba ekranının sağına üye paneli: kurucu ve üyeler, çevrimiçi olanlar üstte, çevrimdışılar soluk,
   kurucuda taç. Gizli kanalda yalnızca o kanalı görebilenler listelenir. Kanal başlığındaki kişi simgesiyle
