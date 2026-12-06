@@ -153,6 +153,8 @@ namespace Karalevha.API.Services
             // ---- Market, atölye, etkinlikler
             marketFiles.AddRange(await _db.MarketOrders.Where(o => o.UserId == userId).Select(o => o.StoredName).ToListAsync());
             await _db.MarketOrders.Where(o => o.UserId == userId).ExecuteDeleteAsync();
+            marketFiles.AddRange(await _db.PrintOrderItems.Where(i => i.Order!.UserId == userId).Select(i => i.StoredName).ToListAsync());
+            await _db.PrintOrders.Where(o => o.UserId == userId).ExecuteDeleteAsync(); // parçalar cascade ile
             await _db.Reservations.Where(r => r.UserId == userId).ExecuteDeleteAsync();
             await _db.EventAttendees.Where(a => a.UserId == userId).ExecuteDeleteAsync();
             if (await _db.Events.AnyAsync(e => e.CreatedById == userId))

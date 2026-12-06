@@ -21,6 +21,8 @@ namespace Karalevha.API.Data
         public DbSet<UserFollow> UserFollows { get; set; }
         public DbSet<ProjectFile> ProjectFiles { get; set; }
         public DbSet<MarketOrder> MarketOrders { get; set; }
+        public DbSet<PrintOrder> PrintOrders { get; set; }
+        public DbSet<PrintOrderItem> PrintOrderItems { get; set; }
         public DbSet<Equipment> Equipment { get; set; }
         public DbSet<Reservation> Reservations { get; set; }
         public DbSet<ClubEvent> Events { get; set; }
@@ -124,6 +126,11 @@ namespace Karalevha.API.Data
             modelBuilder.Entity<MarketOrder>().Property(o => o.Delivery).HasDefaultValue(MarketDelivery.Pickup);
             modelBuilder.Entity<MarketOrder>().Property(o => o.ContactPreference).HasDefaultValue(MarketContact.Site);
             modelBuilder.Entity<MarketOrder>().HasIndex(o => o.CartId);
+            // 3B Baskı İstasyonu
+            modelBuilder.Entity<PrintOrder>().HasIndex(o => new { o.UserId, o.CreatedAt });
+            modelBuilder.Entity<PrintOrder>().HasIndex(o => o.Status);
+            modelBuilder.Entity<PrintOrder>().HasMany(o => o.Items).WithOne(i => i.Order!).HasForeignKey(i => i.OrderId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<PrintOrderItem>().HasOne(i => i.Filament).WithMany().HasForeignKey(i => i.FilamentId).OnDelete(DeleteBehavior.SetNull);
             modelBuilder.Entity<MarketOrder>().HasOne(o => o.Filament).WithMany().HasForeignKey(o => o.FilamentId).OnDelete(DeleteBehavior.SetNull);
 
             modelBuilder.Entity<User>().Property(u => u.Role).HasDefaultValue(Roles.User);
