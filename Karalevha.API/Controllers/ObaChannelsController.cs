@@ -90,6 +90,50 @@ namespace Karalevha.API.Controllers
             return Ok(members.Prepend(new { oba.Owner!.Id, oba.Owner.Username, IsOwner = true }));
         }
 
+        // GET: api/obachannels/{obaId}/uyeler
+        // Oba ekranının sağındaki üye listesi: kurucu ve üyeler, çevrimiçi olanlar önce. Obayı okuyabilen görür
+        // (açık obada herkes, gizli obada yalnızca içindekiler). Çevrimiçi bilgisi yalnızca giriş yapmış kişiye
+        // verilir; misafire null döner.
+        [HttpGet("{obaId:int}/uyeler")]
+        public async Task<IActionResult> GetMembers(int obaId)
+        {
+            var oba = await _context.Obalar.AsNoTracking().FirstOrDefaultAsync(o => o.Id == obaId);
+            if (oba == null) return NotFound(new { message = "Oba bulunamadı" });
+            if (oba.IsPrivate && !await _access.IsInsideAsync(oba, UserId))
+                return UserId == null ? Unauthorized() : StatusCode(403, new { message = "Bu obanın üyesi değilsin." });
+
+            var people = await _context.Users.AsNoTracking()
+                .Where(u => u.Id == oba.OwnerId || _context.ObaMembers.Any(m => m.ObaId == obaId && m.UserId == u.Id))
+                .Select(u => new
+                {
+                    u.Id,
+                    u.Username,
+                    u.LastSeenAt,
+                    JoinedAt = u.Id == oba.OwnerId ? oba.CreatedAt
+                        : _context.ObaMembers.Where(m => m.ObaId == obaId && m.UserId == u.Id).Select(m => m.JoinedAt).First(),
+                })
+                .Take(MaxMembersListed)
+                .ToListAsync();
+
+            var showPresence = UserId != null;
+            var list = people
+                .Select(p => new
+                {
+                    p.Id,
+                    p.Username,
+                    IsOwner = p.Id == oba.OwnerId,
+                    Online = showPresence ? Presence.IsOnline(p.LastSeenAt) : (bool?)null,
+                    p.JoinedAt,
+                })
+                .OrderByDescending(p => p.Online == true)
+                .ThenByDescending(p => p.IsOwner)
+                .ThenBy(p => p.Username, StringComparer.Create(new System.Globalization.CultureInfo("tr-TR"), true))
+                .ToList();
+            return Ok(list);
+        }
+
+        private const int MaxMembersListed = 500;
+
         public class ChannelDto
         {
             public string Name { get; set; } = string.Empty;

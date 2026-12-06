@@ -27,6 +27,9 @@ namespace Karalevha.API.Models
         
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
+        /// <summary>Sitede en son görüldüğü an (açık sekmenin canlı bağlantısı dakikada bir yeniler; bkz. Presence)</summary>
+        public DateTime? LastSeenAt { get; set; }
+
         /// <summary>Profildeki kısa tanıtım</summary>
         [MaxLength(300)]
         public string? Bio { get; set; }
