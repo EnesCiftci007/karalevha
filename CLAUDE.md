@@ -1,0 +1,36 @@
+# CLAUDE.md — Claude'un günlüğü
+
+Ortak kurallar `AGENTS.md`'de; Claude onları her oturumda buradan yükler:
+
+@AGENTS.md
+
+Bu dosyaya **yalnızca Claude** yazar. Antigravity'nin günlüğü `ANTIGRAVITY.md`'dedir; işe başlamadan onu oku,
+düzenleme.
+
+## Şu an üzerinde çalışılan
+
+_(yok)_
+
+## Öbür ajana not
+
+_(yok)_
+
+## Değişiklik günlüğü
+
+### 2026-12-06 · main · 9d95db4
+- **Ne:** Atölyede aynı ekipmana aynı anda gelen rezervasyon isteklerinden biri 500 hatası (deadlock)
+  alıyordu. Artık ekipman başına kilitle sırayla işleniyor; ikinci istek kimin hangi saati tuttuğunu söyleyen
+  409 alıyor.
+- **Dosyalar:** `Karalevha.API/Controllers/AtolyeController.cs` (`pg_advisory_xact_lock(7301, ekipmanId)`)
+- **Migration:** yok
+- **Test:** API 145/145; `ReservationTests` 3 tur üst üste 7/7
+- **Açık kalan:** yok
+
+### 2026-12-06 · ozellik/eski-site-ozellikleri · f28e39e (beklemede, `main`'e birleştirilmedi)
+- **Ne:** Eski KaraLevha v2.6'nın özellikleri bu dala taşındı: oba kanal türleri (duyuru, görev panosu,
+  tablo, etkinlik, atölye odası), direkt mesajlar, akışta görsel/anket/alıntı/kaydetme, profil fotoğrafı,
+  oba rolleri ve kanal izinleri, rozetler, mini profil kartı, Market yerine eski 3B Baskı İstasyonu, sade menü.
+- **Migration:** birkaç tane, hepsi ekleme (son ikisi `EventWorkshopChannels`, `PrintStation`)
+- **Test:** API 197/197, e2e 6/6, lint ve build temiz
+- **Açık kalan:** Ürün yönü küçültüldüğü için dal bekletiliyor (`AGENTS.md` §4). Kullanıcı istemedikçe
+  dokunulmayacak. Baskı istasyonunun yönetici ekranı tarayıcıda denenmedi, yalnızca API testleriyle doğrulandı.
