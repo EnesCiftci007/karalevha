@@ -17,6 +17,16 @@ _(yok)_
 
 ## Değişiklik günlüğü
 
+### 2026-12-06 · deneme/kirmizi-vurgu (deneme dalı, main'den açıldı, birleştirilmedi)
+- **Ne:** Vurgu rengi (`isaret`) neon sarı-yeşilden (#d4ff3d) kırmızıya (#ef4444, üstüne gelince #f87171) çekildi:
+  ana düğmeler, etkin sekme, odak çizgisi, logo rengi, favicon, ana sayfadaki 3B sahne işareti, kod vurgusu.
+  Logonun şekline dokunulmadı. Daha koyu kırmızı, düğmedeki koyu yazıyla okunmadığı için seçilmedi.
+- **Dosyalar:** `tailwind.config.js`, `src/index.css`, `public/favicon.svg`, `components/home/PrintScene.tsx`,
+  `components/kod/CodeBlock.tsx`
+- **Migration:** yok
+- **Test:** tsc temiz; tarayıcıda ana sayfa ve E-Oba listesine bakıldı. API/e2e çalıştırılmadı (yalnızca renk).
+- **Açık kalan:** Hata rengi (`hata`, #f2836f) de kırmızımsı; vurguyla karışabilir. Kullanıcının kararı bekleniyor.
+
 ### 2026-12-06 · main · 842645f
 - **Ne:** Üst menüden "Ana sayfa" kaldırıldı; ana sayfaya logodan gidiliyor. Atölye ve Etkinlikler yerinde kaldı
   (obalara taşınması konuşuldu, kullanıcı şimdilik istemedi).

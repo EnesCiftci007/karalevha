@@ -14,7 +14,7 @@ const HOLD_SECONDS = 4;   // bitmiş modeli gösterme süresi
 const printSeconds = (layers: number) => 5 + 11 * (layers / 90);
 
 const CHALK = '#ecebe6';
-const MARK = '#d4ff3d';
+const MARK = '#ef4444';
 const LINE = '#2e2e2e';
 
 interface Toolpath {
