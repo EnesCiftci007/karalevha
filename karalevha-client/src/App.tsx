@@ -11,7 +11,7 @@ import { NotFound } from './pages/NotFound';
 const EOba = lazy(() => import('./pages/EOba'));
 const ObaDetay = lazy(() => import('./pages/ObaDetay'));
 const Akis = lazy(() => import('./pages/Akis'));
-const Market = lazy(() => import('./pages/Market'));
+const BaskiIstasyonu = lazy(() => import('./pages/BaskiIstasyonu'));
 const ModelYonlendir = lazy(() => import('./pages/ModelYonlendir'));
 const ObaDavet = lazy(() => import('./pages/ObaDavet'));
 const Yonetim = lazy(() => import('./pages/Yonetim'));
@@ -58,7 +58,7 @@ function App() {
                 <Route path="e-oba" element={page(<EOba />)} />
                 <Route path="e-oba/:id" element={page(<ObaDetay />)} />
                 <Route path="e-oba/davet/:kod" element={page(<ObaDavet />)} />
-                <Route path="market" element={page(<Market />)} />
+                <Route path="market" element={page(<BaskiIstasyonu />)} />
                 {/* Modeller projelere taşındı: eski bağlantılar modelin projesine gider */}
                 <Route path="model/:id" element={page(<ModelYonlendir />)} />
                 <Route path="baski-istasyonu" element={page(<ModelYonlendir />)} />

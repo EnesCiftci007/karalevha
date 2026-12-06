@@ -68,7 +68,7 @@ namespace Karalevha.API.Controllers
         };
 
         /// <summary>Projedeki bir model ya da dosya: siparişe yeniden yüklemeden eklenir</summary>
-        private sealed record OrderSource(string Key, string FileName, int ProjectId, string ProjectTitle);
+        private sealed record OrderSource(string Key, string FileName, int ProjectId, string ProjectTitle, string Url);
 
         private async Task<OrderSource?> ResolveSource(string? type, int? id)
         {
@@ -80,7 +80,7 @@ namespace Karalevha.API.Controllers
                     .FirstOrDefaultAsync();
                 // Modelin diskteki adı GUID; siparişte modelin adı ve uzantısı görünsün
                 return m == null || FileKeys.FromPublicPath(m.FilePath) is not { } key ? null
-                    : new OrderSource(key, $"{m.Title}{Path.GetExtension(m.FileName).ToLowerInvariant()}", m.ProjectId, m.ProjectTitle);
+                    : new OrderSource(key, $"{m.Title}{Path.GetExtension(m.FileName).ToLowerInvariant()}", m.ProjectId, m.ProjectTitle, m.FilePath);
             }
             if (type == "dosya")
             {
@@ -88,7 +88,7 @@ namespace Karalevha.API.Controllers
                     .Select(x => new { x.FilePath, x.FileName, x.ProjectId, ProjectTitle = x.Project!.Title })
                     .FirstOrDefaultAsync();
                 return f == null || FileKeys.FromPublicPath(f.FilePath) is not { } key ? null
-                    : new OrderSource(key, f.FileName, f.ProjectId, f.ProjectTitle);
+                    : new OrderSource(key, f.FileName, f.ProjectId, f.ProjectTitle, f.FilePath);
             }
             return null;
         }
@@ -105,7 +105,8 @@ namespace Karalevha.API.Controllers
         {
             var source = await ResolveSource(tur, id);
             if (source == null) return NotFound(new { message = "Projedeki dosya bulunamadı." });
-            return Ok(new { source.FileName, source.ProjectId, source.ProjectTitle, Services = ServicesFor(source.FileName) });
+            // Url: projedeki herkese açık dosya; 3B Baskı İstasyonu onu indirip sepete koyar
+            return Ok(new { source.FileName, source.ProjectId, source.ProjectTitle, Services = ServicesFor(source.FileName), FileUrl = source.Url });
         }
 
         public sealed record Estimate(double VolumeCm3, double SizeX, double SizeY, double SizeZ, int Triangles,

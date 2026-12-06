@@ -253,3 +253,50 @@ export interface NotificationItem {
   createdAt: string;
   actor?: string | null;
 }
+
+/** 3B Baskı İstasyonu */
+export type PrintStatus = 'alindi' | 'hazirlaniyor' | 'kargoda' | 'teslim' | 'iptal';
+
+export interface PrintOrderItem {
+  id: number;
+  fileName: string;
+  fileSize: number;
+  material: string;
+  filamentId: number | null;
+  colorName: string;
+  colorHex: string;
+  infill: number;
+  volumeCm3: number;
+  sizeX: number;
+  sizeY: number;
+  sizeZ: number;
+  price: number;
+}
+
+export interface PrintOrder {
+  id: number;
+  name: string;
+  phone: string;
+  email: string;
+  contactPreference: 'whatsapp' | 'sms' | 'eposta';
+  delivery: 'elden' | 'kargo';
+  address: string | null;
+  note: string | null;
+  subtotal: number;
+  shippingFee: number;
+  total: number;
+  status: PrintStatus;
+  statusLabel: string;
+  createdAt: string;
+  updatedAt: string | null;
+  userId: number;
+  username: string;
+  items: PrintOrderItem[];
+}
+
+export interface PrintTariff {
+  plaPerCm3: number;
+  otherPerCm3: number;
+  shippingFee: number;
+  maxItems: number;
+}
