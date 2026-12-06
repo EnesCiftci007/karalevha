@@ -2,16 +2,16 @@
 
 Karalevha, dijital toplulukların (Obalar), 3B baskı projelerinin ve açık kaynaklı projelerin paylaşıldığı modern bir platformdur.
 
-## 🚀 Teknolojiler
+## Teknolojiler
 - **Backend:** .NET 10 LTS (C#), Entity Framework Core, PostgreSQL, SignalR, JWT Authentication
 - **Frontend:** React 19, TypeScript, Vite, TailwindCSS, Three.js (3B STL Önizleme), pdf.js (PDF Önizleme)
 
-## 📁 Proje Yapısı
+## Proje Yapısı
 - `/Karalevha.API` - C# Backend klasörü (REST API, Veritabanı Modelleri)
 - `/karalevha-client` - React + TypeScript Frontend klasörü
 - `/scripts` - Yerel geliştirme yardımcıları (veritabanını başlat/durdur)
 
-## ⚙️ Kurulum ve Çalıştırma (Yerel Geliştirme)
+## Kurulum ve Çalıştırma (Yerel Geliştirme)
 
 ### 1. Yerel veritabanı (PostgreSQL)
 
@@ -63,7 +63,7 @@ npm run dev
 Site http://localhost:5173 adresinde açılır. Farklı bir API adresi için `VITE_API_URL` tanımlayın (yerelde
 varsayılan `http://localhost:5114`; localhost'un portları aynı site sayıldığı için oturum çerezi yine çalışır).
 
-## ✅ Testler
+## Testler
 
 API'nin entegrasyon testleri `Karalevha.API.Tests` klasöründedir ve gerçek PostgreSQL üzerinde çalışır
 (PostgreSQL'e özgü sorgular ve migration'lar da sınanır). Her çalıştırmada `karalevha_test` veritabanı
@@ -96,13 +96,13 @@ sıfırlamak gerekmez.
 GitHub'da her PR'da `.github/workflows/ci.yml` çalışır: API testleri, istemcinin lint ve derlemesi,
 uçtan uca testler, Docker imajının derlenmesi.
 
-## 👀 Giriş yapmadan gezinme
+## Giriş yapmadan gezinme
 
 Sitenin tamamı üye olmadan gezilebilir: ana sayfa, akış, projeler, 3B baskı istasyonu ve **açık** obaların
 kanalları ile dosyaları salt okunur açılır. Paylaşım yapmak, mesaj/dosya göndermek ve **gizli** obalara girmek
 giriş gerektirir.
 
-## 📎 Oba dosya paylaşımı
+## Oba dosya paylaşımı
 
 Oba kanallarında mesajla birlikte dosya gönderilebilir (ataş simgesi ya da sürükle-bırak, en fazla 25 MB).
 Görseller, PDF'ler, metin/kod dosyaları, ses/video ve STL modelleri indirmeden uygulama içinde görüntülenir;
@@ -111,7 +111,7 @@ diğer türler indirilir. Kabul edilen uzantılar `Karalevha.API/Services/ObaFil
 Oba dosyaları herkese açık `/uploads` dışında tutulur ve yetki kontrolünden geçerek sunulur (gizli obaların
 dosyalarını yalnızca üyeleri açabilir). Nerede saklandıkları için aşağıdaki **Dosya deposu** bölümüne bakın.
 
-## 🗄️ Dosya deposu
+## Dosya deposu
 
 Yüklenen her şey (3B modeller, baskı fotoğrafları, proje dosyaları, oba dosyaları, Market sipariş dosyaları)
 tek bir depodan geçer: `Karalevha.API/Services/FileStore.cs`. İki seçenek var:
@@ -148,7 +148,7 @@ Kova herkese açık olmak zorunda değildir; dosyaları API sunar.
 dotnet run --project Karalevha.API -- --depoya-aktar
 ```
 
-## 🛠️ Kulüp özellikleri
+## Kulüp özellikleri
 
 - **Atölye** (`/atolye`): yazıcı, lehim istasyonu gibi ekipmanların haftalık takvimi. Üyeler boş saate tıklayıp
   rezervasyon yapar (çakışma engellenir, en fazla 12 saat, 30 gün ileriye). 3B Modeller'deki "Yazıcı ayır"
@@ -214,7 +214,7 @@ Açmak için:
 Anahtar tanımlı değilken doğrulama açılırsa API canlıda açılmaz ve nedenini yazar. Geliştirmede anahtar yoksa
 doğrulama bağlantısı API günlüğüne yazılır. Doğrulama açılmadan önce açılmış hesaplar doğrulanmış sayılır.
 
-## 🌐 Canlı Yayına Alma (Ortam Değişkenleri)
+## Canlı Yayına Alma (Ortam Değişkenleri)
 
 Uygulama sunucuya (Render, Railway vb.) yüklendiğinde aşağıdaki ortam değişkenlerini tanımlamanız gerekir:
 

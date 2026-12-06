@@ -71,6 +71,7 @@ uçtan uca `npm run e2e` (`karalevha-client` içinde; ayrıntı `README.md`).
 - Arayüz metinleri, kod yorumları ve kullanıcıya verilen yanıtlar **Türkçe**.
 - Slogan, "yapay zekâ kokan" kampanya cümlesi, konu esprisi yazma; düz ve açık metin. Stil yazıyla değil
   tipografi, renk ve dokuyla verilir.
+- README'de ve diğer dokümanlarda (`*.md`) emoji kullanma; başlıklar ve metin düz yazılır.
 - **Logonun şekline dokunma.** Renk istenirse yalnızca renk değişir.
 - İstemcide hazır sınıfları kullan (`kart`, `girdi`, `btn-ana`, `btn-ikincil`, `btn-sade`, `etiket`, `veri`)
   ve `components/ui` bileşenlerini (Modal, Field, Badge, ConfirmDialog, ItemMenu, PageHeader…).
