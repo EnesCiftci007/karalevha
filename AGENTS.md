@@ -22,7 +22,8 @@ Kurulum, çalıştırma ve test komutları `README.md`'dedir; burada tekrarlanma
 ## 2. İş bitince
 
 1. Testleri çalıştır (aşağıdaki "Kurallar"). Çalıştırmadığın testi geçti diye yazma.
-2. Commit at. Mesajın sonuna kim yaptığını ekle: Claude kendi `Co-Authored-By` satırını, Antigravity
+2. Commit at. Claude commit mesajına ve PR açıklamasına imza satırı (`Co-Authored-By: Claude`,
+   "Generated with Claude Code") **eklemez**; işi kimin yaptığı günlüklerden görülür. Antigravity
    `Agent: Antigravity` satırını yazar.
 3. Kendi günlüğüne bir kayıt ekle (biçim aşağıda) ve "Şu an üzerinde çalışılan" satırını kaldır.
 4. Öbür ajanın günlüğünü **düzenleme**. Onun işiyle ilgili bir şey fark ettiysen kendi günlüğüne
