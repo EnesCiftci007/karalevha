@@ -42,8 +42,8 @@ export default {
           silik: '#878680',   // ipucu, tarih, sayaç   (5:1, AA sınırının üstünde)
         },
         isaret: {
-          DEFAULT: '#ef4444', // kırmızı: tek vurgu (ana buton, etkin sekme, odak çizgisi)
-          acik: '#f87171',
+          DEFAULT: '#cd1919', // kırmızı: tek vurgu (ana buton, etkin sekme, odak çizgisi)
+          acik: '#e03434',
         },
         sprey: {
           DEFAULT: '#ff4f9a', // graffiti işaretleri ve maskot; metin ya da buton rengi değil

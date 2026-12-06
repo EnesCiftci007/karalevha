@@ -18,9 +18,9 @@ _(yok)_
 ## Değişiklik günlüğü
 
 ### 2026-12-06 · deneme/kirmizi-vurgu (deneme dalı, main'den açıldı, birleştirilmedi)
-- **Ne:** Vurgu rengi (`isaret`) neon sarı-yeşilden (#d4ff3d) kırmızıya (#ef4444, üstüne gelince #f87171) çekildi:
+- **Ne:** Vurgu rengi (`isaret`) neon sarı-yeşilden (#d4ff3d) kırmızıya çekildi (önce #ef4444, kullanıcının isteğiyle sonra #cd1919; üstüne gelince #e03434):
   ana düğmeler, etkin sekme, odak çizgisi, logo rengi, favicon, ana sayfadaki 3B sahne işareti, kod vurgusu.
-  Logonun şekline dokunulmadı. Daha koyu kırmızı, düğmedeki koyu yazıyla okunmadığı için seçilmedi.
+  Logonun şekline dokunulmadı. #cd1919 üstündeki koyu düğme yazısının kontrastı düşük (~3,5:1); beyaz yazı önerildi.
 - **Dosyalar:** `tailwind.config.js`, `src/index.css`, `public/favicon.svg`, `components/home/PrintScene.tsx`,
   `components/kod/CodeBlock.tsx`
 - **Migration:** yok

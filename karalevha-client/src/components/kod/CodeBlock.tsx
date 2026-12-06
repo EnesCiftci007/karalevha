@@ -47,7 +47,7 @@ const C = {
   text: '#ecebe6',
   muted: '#a8a7a0',
   comment: '#878680',
-  keyword: '#ef4444',
+  keyword: '#cd1919',
   string: '#9fe0b0',
   number: '#ffb86b',
   func: '#8ecbff',
