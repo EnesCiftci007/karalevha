@@ -7,8 +7,8 @@ import AdminLink from './AdminLink';
 import { Logo, Wordmark } from '../brand/Brand';
 import { lastObaPath } from '../../utils/lastOba';
 
-const menuItems = [
-  { name: 'Ana sayfa', path: '/', end: true },
+// Ana sayfaya logodan gidilir
+const menuItems: { name: string; path: string; end?: boolean }[] = [
   { name: 'Akış', path: '/akis' },
   { name: 'Projeler', path: '/projeler' },
   { name: 'Market', path: '/market' },
