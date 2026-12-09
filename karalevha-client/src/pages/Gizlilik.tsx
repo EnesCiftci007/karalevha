@@ -37,7 +37,7 @@ export default function Gizlilik() {
       <Section title="Neden işliyoruz">
         <ul className="list-disc pl-5 space-y-1">
           <li>Hesabını açmak ve yürütmek, giriş yapmanı sağlamak.</li>
-          <li>Kulüp etkinliklerini, projeleri ve obaları sunmak; paylaştıklarını diğer üyelere göstermek.</li>
+          <li>Projeleri ve obaları sunmak; paylaştıklarını diğer üyelere göstermek.</li>
           <li>Market siparişlerini üretmek ve sana durumlarını bildirmek.</li>
           <li>Güvenliği sağlamak, spam ve kötüye kullanımı önlemek, şikâyetleri incelemek.</li>
         </ul>

@@ -153,11 +153,11 @@ dotnet run --project Karalevha.API -- --depoya-aktar
 - **Atölye** (`/atolye`): yazıcı, lehim istasyonu gibi ekipmanların haftalık takvimi. Üyeler boş saate tıklayıp
   rezervasyon yapar (çakışma engellenir, en fazla 12 saat, 30 gün ileriye). 3B Modeller'deki "Yazıcı ayır"
   bağlantısı modeli rezervasyona iliştirir. Ekipmanı yalnızca yöneticiler ekler; bakımdaki ekipmana rezervasyon alınmaz.
-- **Etkinlikler** (`/etkinlikler`): her üye etkinlik açabilir, "Katılıyorum" der. Saat değişirse ya da iptal edilirse
-  katılımcılara bildirim gider. Yaklaşan etkinlikler ana sayfada görünür.
+- **Etkinlikler** arayüzden kaldırıldı (ekip kararı, 2026-12). `/etkinlikler` adresleri ana sayfaya yönlenir.
+  Veritabanındaki etkinlik kayıtları ve `api/etkinlik` uçları silinmedi; ileride gerekirse geri getirilebilir.
 - **Bunu bastım**: model penceresinde baskının fotoğrafı ve ayarları paylaşılır.
 - **Beğeni ve yorum**: gönderi, proje ve modellerde. Yorumlarda ve oba mesajlarında `@kullaniciadi` ile birinden bahsedilebilir.
-- **Bildirimler**: üst menüdeki zil (yorum, bahsetme, etkinlik değişikliği, rezervasyon iptali).
+- **Bildirimler**: üst menüdeki zil (yorum, bahsetme, rezervasyon iptali).
 - **Profil** (`/u/kullaniciadi`) ve **genel arama** (üst menü, `/` kısayolu). Profilde tanıtım, ilgi alanları ve takip.
 - **Akış**: gönderilere en fazla 3 etiket, etikete göre süzme, "Takip ettiklerim" ve son 7 günün gündemi.
   İlgi alanıyla eşleşen yeni gönderiler öne çıkar.

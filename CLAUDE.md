@@ -17,6 +17,21 @@ _(yok)_
 
 ## Değişiklik günlüğü
 
+### 2026-12-09 · ozellik/etkinlikleri-kaldir (main'den açıldı, birleştirilmedi, push edilmedi)
+- **Ne:** Ekip kararıyla Etkinlikler arayüzden kalktı: üst ve alt menü, ana sayfadaki "yaklaşan etkinlik"
+  (topluluk nabzı artık yalnızca son paylaşımı gösteriyor), `/etkinlikler` sayfaları ve aramadaki etkinlik
+  grubu. `/etkinlikler/...` adresleri (eski bildirimler dahil) ana sayfaya yönleniyor. Veritabanındaki etkinlik
+  kayıtları ve `api/etkinlik` uçları kullanıcının isteğiyle yerinde bırakıldı (ileride geri getirilebilir).
+- **Dosyalar:** silinenler `pages/Etkinlikler.tsx`, `pages/EtkinlikDetay.tsx`, `components/etkinlik/EventParts.tsx`;
+  değişenler `App.tsx`, `Navbar.tsx`, `Footer.tsx`, `MainLayout.tsx`, `pages/Home.tsx`,
+  `components/home/CommunityPulse.tsx`, `pages/Ara.tsx`, `pages/Gizlilik.tsx`, `types/index.ts` (`ClubEvent`); `README.md`
+- **Migration:** yok
+- **Test:** API 147/147 (sunucu değişmedi), tsc, lint (hata yok), build, e2e 6/6. Tarayıcıda menü, ana sayfa,
+  `/etkinlikler/4` yönlendirmesi ve yalnızca etkinlik eşleşen aramada "Sonuç bulunamadı" denendi.
+- **Açık kalan:** API hâlâ etkinlik açmaya izin veriyor (arayüzde yolu yok). Sunucuda etkinlik bildirimi
+  gönderen kod duruyor; arayüzden etkinlik açılamadığı için tetiklenmiyor. `deneme/atolye-siparis` ile aynı menü
+  dosyalarına dokunuyor; birleştirirken küçük bir çakışma çıkabilir.
+
 ### 2026-12-06 · main · 20cebe4
 - **Ne:** `deneme/oba-serit` (sol oba şeridi, sağda çevrimiçi üye paneli) ve `deneme/kirmizi-vurgu`
   (vurgu rengi #cd1919) kullanıcının isteğiyle `main`'e birleştirildi ve pushlandı. Ayrıntılar aşağıdaki

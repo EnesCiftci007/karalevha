@@ -154,20 +154,6 @@ export interface Reservation {
   printModelTitle?: string | null;
 }
 
-export interface ClubEvent {
-  id: number;
-  title: string;
-  description?: string | null;
-  location?: string | null;
-  startsAt: string;
-  endsAt?: string | null;
-  createdById: number;
-  createdBy: string;
-  attendeeCount: number;
-  attending: boolean;
-  attendees: string[];
-}
-
 export interface PrintMake {
   id: number;
   printModelId: number;

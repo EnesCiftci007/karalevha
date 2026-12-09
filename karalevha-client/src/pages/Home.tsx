@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowUpRight } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
-import { ClubEvent, Post, Project } from '../types';
+import { Post, Project } from '../types';
 import CommunityPulse from '../components/home/CommunityPulse';
 import ClubNotes, { pickNote, rememberNote } from '../components/home/ClubNotes';
 import { lastObaPath } from '../utils/lastOba';
@@ -27,14 +27,6 @@ function SprayUnderline() {
   );
 }
 
-async function list<T>(path: string): Promise<T[] | null> {
-  try {
-    return await api<T[]>(path);
-  } catch {
-    return null;
-  }
-}
-
 /** Sunucunun saydığı rakamlar: giriş yapana kendi sayıları (mine), misafire kulübün toplamı */
 interface Stats {
   mine: boolean;
@@ -49,8 +41,6 @@ interface Lists {
   /** Son eklenen proje ve gönderi (yalnızca ilk kayıt istenir) */
   projects: Project[] | null;
   posts: Post[] | null;
-  /** Yaklaşan ilk etkinlik (yoksa null) */
-  event: ClubEvent | null;
 }
 
 async function first<T>(path: string): Promise<T[] | null> {
@@ -78,9 +68,8 @@ export default function Home() {
       api<Stats>('/api/istatistik').catch(() => null),
       first<Project>('/api/projects?limit=1'),
       first<Post>('/api/posts?limit=1'),
-      list<ClubEvent>('/api/etkinlik?take=1'),
-    ]).then(([stats, projects, posts, events]) =>
-      !cancelled && setLists({ stats, projects, posts, event: events?.[0] ?? null })
+    ]).then(([stats, projects, posts]) =>
+      !cancelled && setLists({ stats, projects, posts })
     );
     return () => {
       cancelled = true;
@@ -152,9 +141,8 @@ export default function Home() {
         ))}
       </nav>
 
-      {/* Topluluk nabzı: yaklaşan etkinlik ve en son paylaşım */}
-      {/* Veri geldiyse etkinlik ya vardır ya da yoktur (null); undefined yalnızca yüklenirken */}
-      <CommunityPulse event={lists ? lists.event ?? null : undefined} projects={lists?.projects} posts={lists?.posts} />
+      {/* Topluluk nabzı: en son paylaşım */}
+      <CommunityPulse projects={lists?.projects} posts={lists?.posts} />
     </div>
   );
 }

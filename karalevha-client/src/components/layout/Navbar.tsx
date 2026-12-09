@@ -14,7 +14,6 @@ const menuItems: { name: string; path: string; end?: boolean }[] = [
   { name: 'Market', path: '/market' },
   { name: 'E-Oba', path: '/e-oba' },
   { name: 'Atölye', path: '/atolye' },
-  { name: 'Etkinlikler', path: '/etkinlikler' },
 ];
 
 /** Üst menüdeki arama kutusu; Enter ile /ara sayfasına gider. "/" tuşu kutuya odaklanır. */

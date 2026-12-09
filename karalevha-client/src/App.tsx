@@ -1,6 +1,6 @@
 import { Suspense, lazy } from 'react';
 import { ReportProvider } from './components/ui/Report';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import MainLayout from './components/layout/MainLayout';
 import ErrorBoundary from './components/ui/ErrorBoundary';
@@ -24,8 +24,6 @@ const Projeler = lazy(() => import('./pages/Projeler'));
 const ProjeDetay = lazy(() => import('./pages/ProjeDetay'));
 const Tasarim = lazy(() => import('./pages/Tasarim'));
 const Atolye = lazy(() => import('./pages/Atolye'));
-const Etkinlikler = lazy(() => import('./pages/Etkinlikler'));
-const EtkinlikDetay = lazy(() => import('./pages/EtkinlikDetay'));
 const Profil = lazy(() => import('./pages/Profil'));
 const Ara = lazy(() => import('./pages/Ara'));
 
@@ -67,8 +65,8 @@ function App() {
                 <Route path="projeler" element={page(<Projeler />)} />
                 <Route path="projeler/:id" element={page(<ProjeDetay />)} />
                 <Route path="atolye" element={page(<Atolye />)} />
-                <Route path="etkinlikler" element={page(<Etkinlikler />)} />
-                <Route path="etkinlikler/:id" element={page(<EtkinlikDetay />)} />
+                {/* Etkinlikler kaldırıldı; eski bağlantılar ve bildirimler ana sayfaya gider */}
+                <Route path="etkinlikler/*" element={<Navigate to="/" replace />} />
                 <Route path="u/:username" element={page(<Profil />)} />
                 <Route path="ara" element={page(<Ara />)} />
                 <Route path="yonetim" element={page(<Yonetim />)} />

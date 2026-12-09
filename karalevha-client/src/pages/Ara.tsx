@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Box, CalendarDays, FolderGit2, Lock, MessagesSquare, Newspaper, Search, UserRound, type LucideIcon } from 'lucide-react';
+import { Box, FolderGit2, Lock, MessagesSquare, Newspaper, Search, UserRound, type LucideIcon } from 'lucide-react';
 import { api } from '../services/api';
-import { shortDay, timeAgo } from '../utils/time';
+import { timeAgo } from '../utils/time';
 import EmptyState from '../components/ui/EmptyState';
 import PageHeader from '../components/ui/PageHeader';
 import { SkeletonRows } from '../components/ui/Skeleton';
@@ -85,7 +85,8 @@ export default function Ara() {
     };
   }, [q]);
 
-  const total = results ? Object.values(results).reduce((n, list) => n + list.length, 0) : 0;
+  // Sunucu etkinlikleri de döndürür; Etkinlikler kaldırıldığı için sayılmaz ve gösterilmez
+  const total = results ? [results.users, results.projects, results.models, results.obalar, results.posts].reduce((n, list) => n + list.length, 0) : 0;
 
   return (
     <div className="max-w-3xl">
@@ -112,7 +113,6 @@ export default function Ara() {
               meta: <span className="inline-flex items-center gap-1">{o.isPrivate && <Lock className="w-3 h-3" aria-label="Gizli" />}{o.memberCount} üye</span>,
             }))}
           />
-          <Group title="Etkinlikler" icon={CalendarDays} term={q} rows={results.events.map((e) => ({ to: `/etkinlikler/${e.id}`, title: e.title, meta: `${shortDay(new Date(e.startsAt))}${e.location ? ` · ${e.location}` : ''}` }))} />
           <Group title="Akış" icon={Newspaper} term={q} rows={results.posts.map((p) => ({ to: `/akis#gonderi-${p.id}`, title: p.content.length > 120 ? p.content.slice(0, 120) + '…' : p.content, meta: `${p.username} · ${timeAgo(p.createdAt)}` }))} />
         </div>
       )}
