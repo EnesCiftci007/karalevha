@@ -35,12 +35,10 @@ const isKicad = (f: ProjectFile) => /\.kicad_(sch|pcb)$/i.test(f.fileName) && f.
 const isGerber = (f: ProjectFile) =>
   f.kind === 'elektronik' && (/\.(gbr|ger|gtl|gbl|gto|gbo|gts|gbs|gtp|gbp|gko|gm1|gml)$/i.test(f.fileName) || /\.zip$/i.test(f.fileName));
 /**
- * Market'te üretilebilecek dosyalar: çizimlerden lazer/CNC/baskı (DXF, SVG, STEP, STL, Fusion, PDF, ZIP),
- * elektronikten kart (Gerber ZIP, KiCad PCB, Eagle BRD). Hangi hizmetin uyduğuna sunucu karar verir.
+ * Atölyede basılabilecek dosyalar: çizimlerdeki 3B modeller (STL, 3MF, OBJ, STEP).
+ * Atölye şimdilik yalnızca 3B baskı siparişi alıyor; kesin kararı sunucu verir.
  */
-const canProduce = (f: ProjectFile) =>
-  (f.kind === 'cizim' && /\.(dxf|svg|step|stp|stl|3mf|obj|f3d|pdf|zip)$/i.test(f.fileName)) ||
-  (f.kind === 'elektronik' && /\.(zip|gbr|kicad_pcb|brd)$/i.test(f.fileName));
+const canPrint = (f: ProjectFile) => f.kind === 'cizim' && /\.(stl|3mf|obj|step|stp)$/i.test(f.fileName);
 const isCad = (f: ProjectFile) => !!cadFormatOf(f.fileName) && f.size <= 60 * 1024 * 1024;
 const isText = (f: ProjectFile) => f.contentType === 'text/plain' && f.size <= MAX_CODE_VIEW;
 const extOf = (f: ProjectFile) => (f.fileName.includes('.') ? f.fileName.slice(f.fileName.lastIndexOf('.') + 1) : '').toUpperCase();
@@ -255,14 +253,14 @@ export default function ProjectFiles({ projectId, kind, canEdit, canDelete, onCo
                       {f.fileName} · {formatSize(f.size)} · <time dateTime={f.uploadedAt} title={fullDate(f.uploadedAt)}>{timeAgo(f.uploadedAt)}</time>
                     </span>
                   </span>
-                  {canProduce(f) && (
+                  {canPrint(f) && (
                     <Link
-                      to={user ? `/market?kaynak=dosya:${f.id}` : '/auth'}
-                      state={user ? undefined : { from: `/market?kaynak=dosya:${f.id}` }}
+                      to={user ? `/atolye?kaynak=dosya:${f.id}` : '/auth'}
+                      state={user ? undefined : { from: `/atolye?kaynak=dosya:${f.id}` }}
                       className="btn-sade h-7 px-2 text-xs shrink-0"
-                      title="Bu dosyayla atölyeye üretim siparişi ver"
+                      title="Bu dosyayla atölyeye 3B baskı siparişi ver"
                     >
-                      <Factory className="w-3.5 h-3.5" aria-hidden="true" />Ürettir
+                      <Factory className="w-3.5 h-3.5" aria-hidden="true" />Bastır
                     </Link>
                   )}
                   {(isKicad(f) || isGerber(f)) && (

@@ -28,13 +28,11 @@ public class MarketProjectTests(ApiFactory api)
         var model = await owner.Get($"/api/market/kaynak?tur=model&id={modelId}");
         Assert.Equal("Kol.stl", model["fileName"].GetValue<string>());
         Assert.Equal("Robot kol", model["projectTitle"].GetValue<string>());
-        var modelServices = model["services"].AsArray().Select(x => x!.GetValue<string>()).ToList();
-        Assert.Contains("baski", modelServices);
-        Assert.Contains("cnc", modelServices);
-        Assert.DoesNotContain("pcb", modelServices);
+        Assert.Equal(new[] { "baski" }, model["services"].AsArray().Select(x => x!.GetValue<string>()));
 
+        // DXF artık hiçbir hizmete uymuyor (lazer ve CNC kapandı)
         var dxf = await owner.Get($"/api/market/kaynak?tur=dosya&id={dxfId}");
-        Assert.Contains("lazer", dxf["services"].AsArray().Select(x => x!.GetValue<string>()));
+        Assert.Empty(dxf["services"].AsArray());
         Assert.Equal(404, (await owner.Get("/api/market/kaynak?tur=dosya&id=9999999")).Code);
     }
 
@@ -63,23 +61,24 @@ public class MarketProjectTests(ApiFactory api)
         var (_, modelId, dxfId) = await ProjectWithParts(owner);
         Assert.Equal(400, (await OrderFrom(owner, "pcb", "FR4 tek katlı", "model", modelId)).Code); // STL ile kart olmaz
         Assert.Equal(400, (await OrderFrom(owner, "baski", "PLA", "dosya", dxfId)).Code);           // DXF basılmaz
-        Assert.Equal(404, (await OrderFrom(owner, "lazer", "Akrilik 3 mm", "dosya", 9999999)).Code);
-        Assert.Equal(404, (await OrderFrom(owner, "lazer", "Akrilik 3 mm", "uzay", dxfId)).Code);
+        Assert.Equal(400, (await OrderFrom(owner, "lazer", "Akrilik 3 mm", "dosya", dxfId)).Code);  // lazer kapandı
+        Assert.Equal(404, (await OrderFrom(owner, "baski", "PLA", "dosya", 9999999)).Code);
+        Assert.Equal(404, (await OrderFrom(owner, "baski", "PLA", "uzay", modelId)).Code);
     }
 
     [Fact]
     public async Task Proje_silinse_de_siparis_ve_dosyasi_kalir()
     {
         var owner = await TestClient.Register(api);
-        var (projectId, _, dxfId) = await ProjectWithParts(owner);
-        var order = await OrderFrom(owner, "lazer", "Akrilik 3 mm", "dosya", dxfId);
+        var (projectId, modelId, _) = await ProjectWithParts(owner);
+        var order = await OrderFrom(owner, "baski", "PLA", "model", modelId);
         Assert.True(order.Ok, order.ToString());
 
         Assert.True((await owner.Delete($"/api/projects/{projectId}")).Ok);
         var mine = (await owner.Get("/api/market/siparislerim")).Array.Single(o => o!["id"]!.GetValue<int>() == order["id"].GetValue<int>())!;
         Assert.Null(mine["projectId"]);
-        Assert.Equal("Robot kol · govde.dxf", mine["sourceLabel"]!.GetValue<string>());
+        Assert.Equal("Robot kol · Kol.stl", mine["sourceLabel"]!.GetValue<string>());
         var file = await owner.Raw($"/api/market/siparis/{order["id"]}/dosya");
-        Assert.Equal("0\nSECTION\n", await file.Content.ReadAsStringAsync());
+        Assert.Equal(TestFiles.Stl, await file.Content.ReadAsByteArrayAsync());
     }
 }

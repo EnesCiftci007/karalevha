@@ -29,7 +29,7 @@ export default function Gizlilik() {
         <ul className="list-disc pl-5 space-y-1">
           <li><strong className="text-tebesir">Hesap:</strong> kullanıcı adı, e-posta adresi ve şifrenin geri çevrilemeyen özeti (şifrenin kendisi saklanmaz).</li>
           <li><strong className="text-tebesir">Paylaştıkların:</strong> projeler, modeller, çizim ve devre dosyaları, gönderiler, yorumlar, beğeniler, oba mesajları ve dosyaları, baskı fotoğrafları.</li>
-          <li><strong className="text-tebesir">Siparişler ve rezervasyonlar:</strong> Market siparişlerinin ayrıntıları ve dosyaları, atölye rezervasyonları.</li>
+          <li><strong className="text-tebesir">Siparişler ve rezervasyonlar:</strong> atölye siparişlerinin ayrıntıları ve dosyaları, atölye rezervasyonları.</li>
           <li><strong className="text-tebesir">Teknik veriler:</strong> oturumu açık tutan çerez; kötüye kullanımı önlemek için IP adresi (istek sınırları için yalnızca bellekte tutulur, kaydedilmez; barındırma sağlayıcılarının kayıtlarında kısa süre kalabilir).</li>
         </ul>
       </Section>
@@ -38,7 +38,7 @@ export default function Gizlilik() {
         <ul className="list-disc pl-5 space-y-1">
           <li>Hesabını açmak ve yürütmek, giriş yapmanı sağlamak.</li>
           <li>Projeleri ve obaları sunmak; paylaştıklarını diğer üyelere göstermek.</li>
-          <li>Market siparişlerini üretmek ve sana durumlarını bildirmek.</li>
+          <li>Atölye siparişlerini üretmek ve sana durumlarını bildirmek.</li>
           <li>Güvenliği sağlamak, spam ve kötüye kullanımı önlemek, şikâyetleri incelemek.</li>
         </ul>
         <p>Bu işlemler KVKK'nın 5. maddesindeki hukuki sebeplere, özellikle üyelik ilişkisinin kurulması ve yürütülmesi ile kulübün meşru menfaatine dayanır.</p>

@@ -33,7 +33,6 @@ export default function MainLayout() {
       [/^\/$/, 'KaraLevha'],
       [/^\/akis/, 'Akış · KaraLevha'],
       [/^\/projeler/, 'Projeler · KaraLevha'],
-      [/^\/market/, 'Market · KaraLevha'],
       [/^\/e-oba/, 'E-Oba · KaraLevha'],
       [/^\/atolye/, 'Atölye · KaraLevha'],
       [/^\/ara/, 'Arama · KaraLevha'],

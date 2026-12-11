@@ -17,6 +17,15 @@ _(yok)_
 
 ## Değişiklik günlüğü
 
+### 2026-12-11 · ana2 (main'den açıldı, push edilmedi)
+- **Ne:** Kullanıcının isteğiyle `ozellik/etkinlikleri-kaldir` ve `deneme/atolye-siparis` tek dalda
+  birleştirildi: Etkinlikler arayüzde yok, Market ile Atölye "Atölye" adıyla birleşik ve yalnızca 3B baskı
+  siparişi var. Ayrıntılar aşağıdaki iki kayıtta.
+- **Dosyalar:** çakışmalar `App.tsx` (importlar), `Gizlilik.tsx`, `README.md` ve bu günlükte çözüldü.
+- **Migration:** yok
+- **Test:** API 151/151, tsc, lint (hata yok, eski uyarılar), build, e2e 6/6.
+- **Açık kalan:** Ekip kararı bekleniyor; `main`'e birleştirilmedi.
+
 ### 2026-12-09 · ozellik/etkinlikleri-kaldir (main'den açıldı, birleştirilmedi, push edilmedi)
 - **Ne:** Ekip kararıyla Etkinlikler arayüzden kalktı: üst ve alt menü, ana sayfadaki "yaklaşan etkinlik"
   (topluluk nabzı artık yalnızca son paylaşımı gösteriyor), `/etkinlikler` sayfaları ve aramadaki etkinlik
@@ -31,6 +40,26 @@ _(yok)_
 - **Açık kalan:** API hâlâ etkinlik açmaya izin veriyor (arayüzde yolu yok). Sunucuda etkinlik bildirimi
   gönderen kod duruyor; arayüzden etkinlik açılamadığı için tetiklenmiyor. `deneme/atolye-siparis` ile aynı menü
   dosyalarına dokunuyor; birleştirirken küçük bir çakışma çıkabilir.
+
+### 2026-12-06 · deneme/atolye-siparis (main'den açıldı, birleştirilmedi, push edilmedi)
+- **Ne:** Market ve Atölye tek sayfada birleşti; menüdeki adı "Atölye" (`/atolye`). Sekmeler: "3B baskı
+  siparişi", "Ekipman takvimi" (eski Atölye sayfası), "Siparişlerim", yöneticiye "Gelen siparişler". CNC,
+  lazer ve PCB siparişi kapandı: sunucu yalnızca `baski` kabul ediyor; eski siparişler adlarıyla görünüyor ve
+  yönetici onları ilerletebiliyor. `/market` adresi (eski bildirimler dahil) sorguyla birlikte `/atolye`'ye
+  yönleniyor; yeni bildirimler doğrudan `/atolye`'ye gidiyor. Projelerde "Ürettir" yerine "Bastır" var ve yalnızca
+  3B dosyalarda (STL, 3MF, OBJ, STEP) çıkıyor. Projelerdeki PCB/Gerber/KiCad görüntüleyiciye dokunulmadı.
+  API adresleri (`api/market/...`) aynı kaldı.
+- **Dosyalar:** `Models/MarketOrder.cs` (`MarketCatalog`, `NameOf`), `Controllers/MarketController.cs`;
+  istemcide `pages/Atolye.tsx` (eski `Market.tsx`), `components/atolye/EkipmanTakvimi.tsx` (eski `pages/Atolye.tsx`),
+  `App.tsx`, `Navbar.tsx`, `Footer.tsx`, `MainLayout.tsx`, `ProjectFiles.tsx`, `ProjectModels.tsx`, `Gizlilik.tsx`,
+  `Home.tsx`; `README.md`
+- **Migration:** yok
+- **Test:** API 151/151. Market testleri yeni duruma göre yazıldı: katalog yalnızca `baski`; `cnc`/`lazer`/`pcb`
+  siparişi 400; eski lazer siparişi adıyla listeleniyor ve fiyatlanıp onaylanıyor. tsc, lint (hata yok), build,
+  e2e 6/6. Tarayıcıda misafir olarak `/market` yönlendirmesi, iki sekme, projedeki "Yazıcı ayır" ve "Bastır"
+  bağlantıları denendi.
+- **Açık kalan:** Girişli sipariş formu tarayıcıda denenmedi (API testleriyle doğrulandı). Ekipman türlerindeki
+  "Lazer kesici" takvimde duruyor (sipariş değil, rezervasyon).
 
 ### 2026-12-06 · main · 20cebe4
 - **Ne:** `deneme/oba-serit` (sol oba şeridi, sağda çevrimiçi üye paneli) ve `deneme/kirmizi-vurgu`

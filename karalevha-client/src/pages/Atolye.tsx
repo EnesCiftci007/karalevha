@@ -1,530 +1,584 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Flame, Pencil, Plus, Printer, Scissors, Trash2, Wrench, type LucideIcon } from 'lucide-react';
-import { api } from '../services/api';
+import { Check, Download, File, Inbox, Package, Printer, UploadCloud, X, type LucideIcon } from 'lucide-react';
+import { api, apiFetch } from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import { Equipment, PrintModel, Reservation } from '../types';
-import { addDays, clock, combine, dateInput, shortDay, startOfWeek } from '../utils/time';
+import { MarketOrder, MarketService, MarketStatus } from '../types';
+import { formatSize } from '../services/files';
+import { fullDate, timeAgo } from '../utils/time';
 import Badge from '../components/ui/Badge';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import EmptyState from '../components/ui/EmptyState';
 import Field from '../components/ui/Field';
-import ItemMenu from '../components/ui/ItemMenu';
 import Modal from '../components/ui/Modal';
 import PageHeader from '../components/ui/PageHeader';
 import Skeleton from '../components/ui/Skeleton';
+import EkipmanTakvimi from '../components/atolye/EkipmanTakvimi';
 
-const KINDS: Record<Equipment['kind'], { label: string; icon: LucideIcon }> = {
-  yazici: { label: '3B yazıcı', icon: Printer },
-  lehim: { label: 'Lehim istasyonu', icon: Flame },
-  lazer: { label: 'Lazer kesici', icon: Scissors },
-  diger: { label: 'Diğer', icon: Wrench },
-};
+const MAX_UPLOAD = 50 * 1024 * 1024; // Backend sınırıyla aynı
 
-const FIRST_HOUR = 8;
-const LAST_HOUR = 23; // takvim 08:00–23:00
-const HOUR_PX = 40;
-const TIMES = Array.from({ length: (LAST_HOUR - FIRST_HOUR) * 2 + 1 }, (_, i) => {
-  const minutes = FIRST_HOUR * 60 + i * 30;
-  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
-});
+const ICONS: Partial<Record<MarketService['id'], LucideIcon>> = { baski: Printer };
 
-function statusOf(e: Equipment) {
-  if (e.status === 'bakimda') return <Badge tone="hata">Bakımda</Badge>;
-  if (e.inUse) return <Badge tone="isaret">Kullanımda</Badge>;
-  return <Badge tone="basari">Boş</Badge>;
+/** Siparişin ilerlediği adımlar (iptal ayrı gösterilir) */
+const STEPS: { id: MarketStatus; label: string }[] = [
+  { id: 'alindi', label: 'Alındı' },
+  { id: 'fiyatlandi', label: 'Fiyat verildi' },
+  { id: 'onaylandi', label: 'Onaylandı' },
+  { id: 'uretimde', label: 'Üretimde' },
+  { id: 'hazir', label: 'Teslime hazır' },
+  { id: 'teslim', label: 'Teslim edildi' },
+];
+const ALL_STATUSES: { id: MarketStatus; label: string }[] = [...STEPS, { id: 'iptal', label: 'İptal' }];
+
+const money = (n: number) => n.toLocaleString('tr-TR', { style: 'currency', currency: 'TRY' });
+
+/** Sipariş dosyası herkese açık değil: oturumla indirilir */
+async function downloadOrderFile(order: MarketOrder) {
+  const res = await apiFetch(`/api/market/siparis/${order.id}/dosya`);
+  if (!res.ok) throw new Error('Dosya indirilemedi.');
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = order.fileName;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/* ------------------------------------------------------------------ Ekipman formu (yönetici) */
+function StatusBadge({ order }: { order: MarketOrder }) {
+  const tone = order.status === 'iptal' ? 'hata' : order.status === 'teslim' ? 'basari' : order.status === 'fiyatlandi' ? 'isaret' : 'notr';
+  return <Badge tone={tone}>{ALL_STATUSES.find((s) => s.id === order.status)?.label ?? order.statusLabel}</Badge>;
+}
 
-function EquipmentForm({ item, onSaved, onClose }: { item?: Equipment; onSaved: () => void; onClose: () => void }) {
-  const [name, setName] = useState(item?.name ?? '');
-  const [kind, setKind] = useState<Equipment['kind']>(item?.kind ?? 'yazici');
-  const [description, setDescription] = useState(item?.description ?? '');
-  const [status, setStatus] = useState<Equipment['status']>(item?.status ?? 'hazir');
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name.trim() || saving) return;
-    setSaving(true);
-    setError('');
-    try {
-      await api(item ? `/api/atolye/ekipman/${item.id}` : '/api/atolye/ekipman', {
-        method: item ? 'PUT' : 'POST',
-        body: JSON.stringify({ name: name.trim(), kind, description: description.trim(), status }),
-      });
-      onSaved();
-      onClose();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Kaydedilemedi.');
-      setSaving(false);
-    }
-  };
-
+/** Siparişin hangi adımda olduğunu gösteren çizgi */
+function Stepper({ status }: { status: MarketStatus }) {
+  if (status === 'iptal') return null;
+  const at = STEPS.findIndex((s) => s.id === status);
   return (
-    <Modal title={item ? 'Ekipmanı düzenle' : 'Ekipman ekle'} onClose={() => !saving && onClose()}>
-      <form onSubmit={submit} className="p-5 space-y-4">
-        <Field id="ekipman-ad" label="Ad">
-          <input id="ekipman-ad" className="girdi" required maxLength={100} autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Ender 3 V2 (sol)" />
-        </Field>
-        <div className="grid grid-cols-2 gap-4">
-          <Field id="ekipman-tur" label="Tür">
-            <select id="ekipman-tur" className="girdi" value={kind} onChange={(e) => setKind(e.target.value as Equipment['kind'])}>
-              {Object.entries(KINDS).map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}
-            </select>
-          </Field>
-          <Field id="ekipman-durum" label="Durum">
-            <select id="ekipman-durum" className="girdi" value={status} onChange={(e) => setStatus(e.target.value as Equipment['status'])}>
-              <option value="hazir">Kullanılabilir</option>
-              <option value="bakimda">Bakımda</option>
-            </select>
-          </Field>
-        </div>
-        <Field id="ekipman-aciklama" label="Not" note="isteğe bağlı" hint="Nozul, tabla boyutu, kullanım kuralı…">
-          <textarea id="ekipman-aciklama" className="girdi resize-y" rows={2} maxLength={500} value={description} onChange={(e) => setDescription(e.target.value)} />
-        </Field>
-        {error && <p className="text-sm text-hata" role="alert">{error}</p>}
-        <div className="flex justify-end gap-3 pt-2">
-          <button type="button" onClick={onClose} disabled={saving} className="btn-ikincil">Vazgeç</button>
-          <button type="submit" disabled={saving || !name.trim()} className="btn-ana">{saving ? 'Kaydediliyor…' : 'Kaydet'}</button>
-        </div>
-      </form>
-    </Modal>
+    <ol className="flex items-center gap-1 mt-3" aria-label="Sipariş durumu">
+      {STEPS.map((s, i) => (
+        <li key={s.id} className="flex-1 min-w-0" title={s.label}>
+          <span className={`block h-1 rounded-full ${i <= at ? 'bg-isaret' : 'bg-levha-cizgi'}`} />
+          <span className={`hidden md:block mt-1 text-[11px] truncate ${i === at ? 'text-tebesir' : 'text-tebesir-silik'}`}>{s.label}</span>
+        </li>
+      ))}
+    </ol>
   );
 }
 
-/* ------------------------------------------------------------------ Rezervasyon formu */
-
-interface ReserveDraft {
-  equipmentId: number;
-  date: string;
-  start: string;
-  end: string;
+function OrderMeta({ order }: { order: MarketOrder }) {
+  return (
+    <p className="text-xs text-tebesir-silik">
+      {order.material} · {order.quantity} adet{order.dimensions ? ` · ${order.dimensions}` : ''} ·{' '}
+      <time dateTime={order.createdAt} title={fullDate(order.createdAt)}>{timeAgo(order.createdAt)}</time>
+      {order.sourceLabel && (
+        <>
+          {' · '}
+          {order.projectId ? (
+            <Link to={`/projeler/${order.projectId}`} className="text-tebesir-soluk hover:underline">Proje: {order.sourceLabel}</Link>
+          ) : (
+            <span>Proje: {order.sourceLabel}</span>
+          )}
+        </>
+      )}
+    </p>
+  );
 }
 
-function ReserveForm({
-  equipment,
-  models,
-  draft,
-  initialModelId,
-  onSaved,
-  onClose,
-}: {
-  equipment: Equipment[];
-  models: PrintModel[];
-  draft: ReserveDraft;
-  initialModelId: number | null;
-  onSaved: (r: Reservation) => void;
+function FileButton({ order, onError }: { order: MarketOrder; onError?: (msg: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      onClick={() => {
+        setBusy(true);
+        downloadOrderFile(order)
+          .catch((err) => onError?.(err instanceof Error ? err.message : 'Dosya indirilemedi.'))
+          .finally(() => setBusy(false));
+      }}
+      className="inline-flex items-center gap-1.5 max-w-full text-xs text-tebesir-soluk hover:text-tebesir"
+      title="Dosyayı indir"
+    >
+      <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+      <span className="truncate font-mono">{order.fileName}</span>
+      <span className="veri shrink-0">{formatSize(order.fileSize)}</span>
+    </button>
+  );
+}
+
+/* ---------------- Sipariş formu ---------------- */
+
+/** Projedeki model ya da dosya: siparişe yeniden yüklemeden eklenir */
+export interface OrderSource {
+  type: 'model' | 'dosya';
+  id: number;
+  fileName: string;
+  projectId: number;
+  projectTitle: string;
+}
+
+interface OrderModalProps {
+  /** Seçilebilecek hizmetler (projeden gelen dosyaya uyanlar) ve ilk seçili olan */
+  choices: MarketService[];
+  initial: MarketService;
+  source?: OrderSource;
   onClose: () => void;
-}) {
-  const [equipmentId, setEquipmentId] = useState(draft.equipmentId);
-  const [date, setDate] = useState(draft.date);
-  const [start, setStart] = useState(draft.start);
-  const [end, setEnd] = useState(draft.end);
+  onCreated: (o: MarketOrder) => void;
+}
+
+function OrderModal({ choices, initial, source, onClose, onCreated }: OrderModalProps) {
+  const [service, setService] = useState(initial);
+  const [useSource, setUseSource] = useState(!!source);
+  const [material, setMaterial] = useState(initial.materials[0]);
+  const [quantity, setQuantity] = useState('1');
+  const [dimensions, setDimensions] = useState('');
   const [note, setNote] = useState('');
-  const [modelId, setModelId] = useState<string>(initialModelId ? String(initialModelId) : '');
+  const [file, setFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [dragOver, setDragOver] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
 
-  const selected = equipment.find((e) => e.id === equipmentId);
-  const usable = equipment.filter((e) => e.status === 'hazir');
+  const pick = (f: File | undefined | null) => {
+    if (!f) return;
+    const ext = f.name.includes('.') ? f.name.slice(f.name.lastIndexOf('.')).toLowerCase() : '';
+    if (!service.extensions.includes(ext)) return setError(`Bu hizmet için ${service.extensions.join(', ')} dosyaları kabul edilir.`);
+    if (f.size > MAX_UPLOAD) return setError(`Dosya en fazla ${formatSize(MAX_UPLOAD)} olabilir.`);
+    setError('');
+    setFile(f);
+  };
+
+  const chooseService = (id: string) => {
+    const next = choices.find((c) => c.id === id);
+    if (!next) return;
+    setService(next);
+    setMaterial(next.materials[0]);
+    setError('');
+  };
+
+  const fromProject = useSource && source;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (saving) return;
-    const startsAt = combine(date, start);
-    const endsAt = combine(date, end);
-    if (endsAt <= startsAt) {
-      setError('Bitiş saati başlangıçtan sonra olmalı.');
-      return;
-    }
+    if ((!file && !fromProject) || saving) return;
     setSaving(true);
     setError('');
+    const form = new FormData();
+    form.append('service', service.id);
+    form.append('material', material);
+    const qty = Math.max(1, Math.min(100, parseInt(quantity, 10) || 1));
+    form.append('quantity', String(qty));
+    if (dimensions.trim()) form.append('dimensions', dimensions.trim());
+    if (note.trim()) form.append('note', note.trim());
+    if (fromProject) {
+      form.append('sourceType', source.type);
+      form.append('sourceId', String(source.id));
+    } else if (file) {
+      form.append('file', file);
+    }
     try {
-      const created = await api<Reservation>('/api/atolye/rezervasyon', {
-        method: 'POST',
-        body: JSON.stringify({
-          equipmentId,
-          startsAt: startsAt.toISOString(),
-          endsAt: endsAt.toISOString(),
-          note: note.trim(),
-          printModelId: modelId ? Number(modelId) : null,
-        }),
-      });
-      onSaved(created);
+      onCreated(await api<MarketOrder>('/api/market/siparis', { method: 'POST', body: form }));
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Rezervasyon yapılamadı.');
+      setError(err instanceof Error ? err.message : 'Sipariş gönderilemedi.');
       setSaving(false);
     }
   };
 
   return (
-    <Modal title="Rezervasyon yap" onClose={() => !saving && onClose()}>
+    <Modal title={`${service.name} siparişi`} onClose={() => !saving && onClose()}>
       <form onSubmit={submit} className="p-5 space-y-4">
-        <Field id="rez-ekipman" label="Ekipman">
-          <select id="rez-ekipman" className="girdi" value={equipmentId} onChange={(e) => setEquipmentId(Number(e.target.value))}>
-            {usable.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
-          </select>
-        </Field>
-        <div className="grid grid-cols-3 gap-3">
-          <Field id="rez-tarih" label="Gün">
-            <input id="rez-tarih" type="date" className="girdi" required value={date} min={dateInput(new Date())} max={dateInput(addDays(new Date(), 30))} onChange={(e) => setDate(e.target.value)} />
-          </Field>
-          <Field id="rez-baslangic" label="Başlangıç">
-            <select
-              id="rez-baslangic"
-              className="girdi"
-              value={start}
-              onChange={(e) => {
-                const nextStart = e.target.value;
-                setStart(nextStart);
-                if (end <= nextStart) {
-                  const nextEnd = TIMES.find((t) => t > nextStart);
-                  if (nextEnd) setEnd(nextEnd);
-                }
-              }}
-            >
-              {TIMES.slice(0, -1).map((t) => <option key={t}>{t}</option>)}
-            </select>
-          </Field>
-          <Field id="rez-bitis" label="Bitiş">
-            <select id="rez-bitis" className="girdi" value={end} onChange={(e) => setEnd(e.target.value)}>
-              {TIMES.filter((t) => t > start).map((t) => <option key={t}>{t}</option>)}
-            </select>
-          </Field>
-        </div>
-        {selected?.kind === 'yazici' && (
-          <Field id="rez-model" label="Basılacak model" note="isteğe bağlı">
-            <select id="rez-model" className="girdi" value={modelId} onChange={(e) => setModelId(e.target.value)}>
-              <option value="">Seçilmedi</option>
-              {models.map((m) => <option key={m.id} value={m.id}>{m.title}</option>)}
+        {choices.length > 1 && (
+          <Field id="m-hizmet" label="Hizmet">
+            <select id="m-hizmet" value={service.id} onChange={(e) => chooseService(e.target.value)} className="girdi">
+              {choices.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </Field>
         )}
-        <Field id="rez-not" label="Not" note="isteğe bağlı">
-          <input id="rez-not" className="girdi" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="PLA, %20 dolgu, ~3 saat" />
+        <p className="text-sm text-tebesir-soluk">{service.hint}</p>
+        <input ref={inputRef} type="file" accept={service.extensions.join(',')} className="hidden" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
+        {fromProject ? (
+          <div className="flex items-center gap-3 rounded-md border border-isaret/40 bg-isaret/5 px-3 py-2.5">
+            <File className="w-5 h-5 shrink-0 text-isaret" aria-hidden="true" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-medium text-tebesir truncate">{source.fileName}</span>
+              <span className="block text-xs text-tebesir-silik truncate">Projeden: {source.projectTitle}</span>
+            </span>
+            <button type="button" onClick={() => setUseSource(false)} className="btn-sade h-7 px-2 text-xs shrink-0">Başka dosya yükle</button>
+          </div>
+        ) : file ? (
+          <div className="flex items-center gap-3 rounded-md border border-levha-cizgi bg-levha-koyu px-3 py-2.5">
+            <File className="w-5 h-5 shrink-0 text-tebesir-silik" aria-hidden="true" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-medium text-tebesir truncate">{file.name}</span>
+              <span className="block veri">{formatSize(file.size)}</span>
+            </span>
+            <button type="button" onClick={() => setFile(null)} className="p-1 text-tebesir-silik hover:text-tebesir" aria-label="Dosyayı kaldır"><X className="w-4 h-4" /></button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => inputRef.current?.click()}
+            onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={(e) => { e.preventDefault(); setDragOver(false); pick(e.dataTransfer.files[0]); }}
+            className={`w-full rounded-md border border-dashed px-4 py-7 text-center transition-colors ${dragOver ? 'border-isaret bg-isaret/5' : 'border-levha-cizgi hover:border-tebesir-silik'}`}
+          >
+            <UploadCloud className="w-6 h-6 mx-auto mb-2 text-tebesir-silik" strokeWidth={1.5} aria-hidden="true" />
+            <span className="block text-sm font-medium text-tebesir">Üretim dosyasını sürükle ya da seç</span>
+            <span className="block mt-1 text-xs text-tebesir-silik font-mono">{service.extensions.join(' ')} · en fazla {formatSize(MAX_UPLOAD)}</span>
+          </button>
+        )}
+        <div className="grid grid-cols-[1fr_6rem] gap-3">
+          <Field id="m-malzeme" label="Malzeme">
+            <select id="m-malzeme" value={material} onChange={(e) => setMaterial(e.target.value)} className="girdi">
+              {service.materials.map((m) => <option key={m}>{m}</option>)}
+            </select>
+          </Field>
+          <Field id="m-adet" label="Adet">
+            <input
+              id="m-adet"
+              type="number"
+              min={1}
+              max={100}
+              value={quantity}
+              onChange={(e) => setQuantity(e.target.value)}
+              onBlur={() => setQuantity(String(Math.max(1, Math.min(100, parseInt(quantity, 10) || 1))))}
+              className="girdi veri"
+            />
+          </Field>
+        </div>
+        <Field id="m-olcu" label="Ölçüler" note="isteğe bağlı">
+          <input id="m-olcu" value={dimensions} onChange={(e) => setDimensions(e.target.value)} maxLength={100} placeholder="Ör. 120 x 80 x 3 mm" className="girdi" />
         </Field>
+        <Field id="m-not" label="Not" note="isteğe bağlı">
+          <textarea id="m-not" value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} rows={3} placeholder="Renk, doluluk, teslim tarihi…" className="girdi resize-y" />
+        </Field>
+        <p className="text-xs text-tebesir-silik">Ödeme alınmaz: atölye ekibi siparişe fiyat verir, sen onaylarsan üretime alınır.</p>
         {error && <p className="text-sm text-hata" role="alert">{error}</p>}
-        <div className="flex justify-end gap-3 pt-2">
+        <div className="flex justify-end gap-3">
           <button type="button" onClick={onClose} disabled={saving} className="btn-ikincil">Vazgeç</button>
-          <button type="submit" disabled={saving} className="btn-ana">{saving ? 'Kaydediliyor…' : 'Rezerve et'}</button>
+          <button type="submit" disabled={saving || (!file && !fromProject)} className="btn-ana">{saving ? 'Gönderiliyor…' : 'Sipariş ver'}</button>
         </div>
       </form>
     </Modal>
   );
 }
 
-/* ------------------------------------------------------------------ Sayfa */
+/* ---------------- Yönetici: sipariş düzenleme ---------------- */
+
+function StaffRow({ order, onSaved }: { order: MarketOrder; onSaved: (o: MarketOrder) => void }) {
+  const [status, setStatus] = useState<MarketStatus>(order.status);
+  const [price, setPrice] = useState(order.price != null ? String(order.price) : '');
+  const [staffNote, setStaffNote] = useState(order.staffNote ?? '');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const dirty = status !== order.status || price !== (order.price != null ? String(order.price) : '') || staffNote !== (order.staffNote ?? '');
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setError('');
+    try {
+      const trimmedPrice = price.trim();
+      const parsedPrice = trimmedPrice ? Number(trimmedPrice.replace(',', '.')) : null;
+      if (parsedPrice !== null && (!Number.isFinite(parsedPrice) || parsedPrice < 0)) {
+        setError('Geçerli bir fiyat gir (0 veya pozitif sayı).');
+        setSaving(false);
+        return;
+      }
+      const body = { status, price: parsedPrice, staffNote: staffNote.trim() || null };
+      onSaved(await api<MarketOrder>(`/api/market/siparis/${order.id}`, { method: 'PUT', body: JSON.stringify(body) }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Kaydedilemedi.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <li className="kart p-4">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="veri">#{order.id}</span>
+        <span className="font-semibold text-tebesir">{order.serviceName}</span>
+        <StatusBadge order={order} />
+        <span className="ml-auto text-xs text-tebesir-silik">
+          <Link to={`/u/${encodeURIComponent(order.username)}`} className="text-tebesir-soluk hover:underline">{order.username}</Link>
+        </span>
+      </div>
+      <OrderMeta order={order} />
+      {order.note && <p className="mt-2 text-sm text-tebesir-soluk whitespace-pre-wrap">{order.note}</p>}
+      <div className="mt-2"><FileButton order={order} onError={setError} /></div>
+      <form onSubmit={save} className="mt-3 grid gap-2 sm:grid-cols-[10rem_8rem_1fr_auto] items-start">
+        <select value={status} onChange={(e) => setStatus(e.target.value as MarketStatus)} className="girdi" aria-label="Durum">
+          {ALL_STATUSES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+        </select>
+        <input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" placeholder="Fiyat (₺)" className="girdi veri" aria-label="Fiyat" />
+        <input value={staffNote} onChange={(e) => setStaffNote(e.target.value)} maxLength={500} placeholder="Müşteriye not" className="girdi" aria-label="Müşteriye not" />
+        <button type="submit" disabled={!dirty || saving} className="btn-ana">{saving ? 'Kaydediliyor…' : 'Kaydet'}</button>
+      </form>
+      {error && <p className="mt-2 text-sm text-hata" role="alert">{error}</p>}
+    </li>
+  );
+}
+
+/* ---------------- Sayfa ---------------- */
+
+type Tab = 'hizmetler' | 'takvim' | 'siparislerim' | 'gelen';
 
 export default function Atolye() {
   const { user } = useAuth();
   const [params, setParams] = useSearchParams();
-  const [equipment, setEquipment] = useState<Equipment[] | null>(null);
-  const [loadError, setLoadError] = useState('');
-  const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
-  const [reservations, setReservations] = useState<Reservation[]>([]);
-  const [mine, setMine] = useState<Reservation[]>([]);
-  const [models, setModels] = useState<PrintModel[]>([]);
+  const [services, setServices] = useState<MarketService[] | null>(null);
+  const [mine, setMine] = useState<MarketOrder[] | null>(null);
+  const [incoming, setIncoming] = useState<MarketOrder[] | null>(null);
+  const [filter, setFilter] = useState<'acik' | MarketStatus | ''>('acik');
+  const [ordering, setOrdering] = useState<{ choices: MarketService[]; initial: MarketService; source?: OrderSource } | null>(null);
+  const [cancelling, setCancelling] = useState<MarketOrder | null>(null);
+  const [approvingId, setApprovingId] = useState<number | null>(null);
+  const [actionError, setActionError] = useState('');
 
-  const [draft, setDraft] = useState<ReserveDraft | null>(null);
-  const [equipmentForm, setEquipmentForm] = useState<{ item?: Equipment } | null>(null);
-  const [toDeleteEquipment, setToDeleteEquipment] = useState<Equipment | null>(null);
-  const [toCancel, setToCancel] = useState<Reservation | null>(null);
+  const askedTab = params.get('sekme') as Tab | null;
+  // ?model=ID: projedeki "Yazıcı ayır" bağlantısı takvimi açar
+  const tab: Tab = askedTab === 'takvim' || params.has('model') ? 'takvim'
+    : askedTab === 'siparislerim' && user ? 'siparislerim'
+    : askedTab === 'gelen' && user?.isAdmin ? 'gelen'
+    : 'hizmetler';
+  const setTab = (t: Tab) => setParams((p) => { const n = new URLSearchParams(p); n.set('sekme', t); n.delete('hizmet'); n.delete('model'); return n; }, { replace: true });
 
-  // 3B Modeller'deki "Bunu basmak istiyorum" bağlantısı ?model=ID ile gelir
-  const requestedModel = params.get('model') ? Number(params.get('model')) : null;
-
-  const loadEquipment = useCallback(() => {
-    api<Equipment[]>('/api/atolye/ekipman')
-      .then((list) => {
-        setEquipment(list);
-        setSelectedId((current) => current ?? list.find((e) => e.kind === 'yazici')?.id ?? list[0]?.id ?? null);
-      })
+  useEffect(() => {
+    api<MarketService[]>('/api/market/hizmetler')
+      .then(setServices)
       .catch((err) => {
-        setLoadError(err instanceof Error ? err.message : 'Ekipmanlar yüklenemedi.');
-        setEquipment([]);
+        setActionError(err instanceof Error ? err.message : 'Hizmetler yüklenemedi.');
+        setServices([]);
       });
   }, []);
 
-  const loadWeek = useCallback(() => {
-    if (selectedId == null) return;
-    const from = weekStart.toISOString();
-    const to = addDays(weekStart, 7).toISOString();
-    api<Reservation[]>(`/api/atolye/rezervasyon?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&equipmentId=${selectedId}`)
-      .then(setReservations)
-      .catch(() => setReservations([]));
-  }, [selectedId, weekStart]);
-
   const loadMine = useCallback(() => {
-    if (!user) return setMine([]);
-    api<Reservation[]>('/api/atolye/rezervasyon/benim').then(setMine).catch(() => setMine([]));
-  }, [user]);
-
-  useEffect(loadEquipment, [loadEquipment]);
-  useEffect(loadWeek, [loadWeek]);
-  useEffect(loadMine, [loadMine]);
-  useEffect(() => {
-    api<PrintModel[]>('/api/printmodels?category=baski&take=100').then(setModels).catch(() => {});
-  }, []);
-
-  // Model bağlantısıyla gelindiyse ilk boş yazıcı için formu aç
-  useEffect(() => {
-    if (!requestedModel || !user || !equipment || draft) return;
-    const printer = equipment.find((e) => e.kind === 'yazici' && e.status === 'hazir');
-    if (!printer) return;
-    const next = new Date();
-    next.setMinutes(next.getMinutes() < 30 ? 30 : 60, 0, 0);
-    const hh = Math.min(Math.max(next.getHours(), FIRST_HOUR), LAST_HOUR - 2);
-    const time = `${String(hh).padStart(2, '0')}:${next.getHours() === hh ? String(next.getMinutes()).padStart(2, '0') : '00'}`;
-    setDraft({ equipmentId: printer.id, date: dateInput(next), start: time, end: TIMES[TIMES.indexOf(time) + 4] ?? TIMES[TIMES.length - 1] });
-  }, [requestedModel, user, equipment, draft]);
-
-  const selected = equipment?.find((e) => e.id === selectedId) ?? null;
-  const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart]);
-  const today = dateInput(new Date());
-
-  const openSlot = (day: Date, hour: number) => {
-    if (!selected) return;
     if (!user) return;
-    const slot = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour);
-    if (slot.getTime() + 60 * 60 * 1000 < Date.now()) return; // geçmiş saat
-    const start = `${String(hour).padStart(2, '0')}:00`;
-    setDraft({ equipmentId: selected.id, date: dateInput(day), start, end: TIMES[TIMES.indexOf(start) + 2] ?? TIMES[TIMES.length - 1] });
+    api<MarketOrder[]>('/api/market/siparislerim')
+      .then(setMine)
+      .catch((err) => {
+        setActionError(err instanceof Error ? err.message : 'Siparişlerin yüklenemedi.');
+        setMine([]);
+      });
+  }, [user]);
+  useEffect(loadMine, [loadMine]);
+
+  useEffect(() => {
+    if (!user?.isAdmin) return;
+    api<MarketOrder[]>('/api/market/siparisler')
+      .then(setIncoming)
+      .catch((err) => {
+        setActionError(err instanceof Error ? err.message : 'Gelen siparişler yüklenemedi.');
+        setIncoming([]);
+      });
+  }, [user?.isAdmin]);
+
+  // ?hizmet=baski: projedeki "Bastır" bağlantısı formu açık getirir
+  useEffect(() => {
+    const id = params.get('hizmet');
+    if (!id || !services || !user) return;
+    const s = services.find((x) => x.id === id);
+    if (s) setOrdering({ choices: [s], initial: s });
+    setParams((p) => { const n = new URLSearchParams(p); n.delete('hizmet'); return n; }, { replace: true });
+  }, [params, services, user, setParams]);
+
+  // ?kaynak=model:5 ya da dosya:7 — projedeki "Ürettir": dosya hazır, uygun hizmetler seçilebilir
+  useEffect(() => {
+    const raw = params.get('kaynak');
+    if (!raw || !services || !user) return;
+    setParams((p) => { const n = new URLSearchParams(p); n.delete('kaynak'); return n; }, { replace: true });
+    const [type, idText] = raw.split(':');
+    if ((type !== 'model' && type !== 'dosya') || !Number(idText)) return;
+    api<{ fileName: string; projectId: number; projectTitle: string; services: string[] }>(`/api/market/kaynak?tur=${type}&id=${Number(idText)}`)
+      .then((info) => {
+        const choices = services.filter((s) => info.services.includes(s.id));
+        if (choices.length === 0) {
+          setActionError(`${info.fileName} 3B baskıya uygun değil. Atölye şimdilik yalnızca 3B baskı siparişi alıyor.`);
+          return;
+        }
+        setOrdering({
+          choices,
+          initial: choices[0],
+          source: { type, id: Number(idText), fileName: info.fileName, projectId: info.projectId, projectTitle: info.projectTitle },
+        });
+      })
+      .catch((err) => setActionError(err instanceof Error ? err.message : 'Projedeki dosya bulunamadı.'));
+  }, [params, services, user, setParams]);
+
+  const replaceMine = (o: MarketOrder) => setMine((prev) => (prev ?? []).map((x) => (x.id === o.id ? o : x)));
+  const approve = async (o: MarketOrder) => {
+    if (approvingId === o.id) return;
+    setActionError('');
+    setApprovingId(o.id);
+    try {
+      replaceMine(await api<MarketOrder>(`/api/market/siparis/${o.id}/onay`, { method: 'POST' }));
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Onaylanamadı.');
+    } finally {
+      setApprovingId(null);
+    }
   };
+
+  const openCount = (mine ?? []).filter((o) => o.status !== 'teslim' && o.status !== 'iptal').length;
+  const pendingCount = (incoming ?? []).filter((o) => o.status === 'alindi' || o.status === 'onaylandi').length;
+  const shownIncoming = (incoming ?? []).filter((o) => (filter === 'acik' ? o.status !== 'teslim' && o.status !== 'iptal' : !filter || o.status === filter));
+
+  const tabs: { id: Tab; label: string; count?: number }[] = [
+    { id: 'hizmetler', label: '3B baskı siparişi' },
+    { id: 'takvim', label: 'Ekipman takvimi' },
+    ...(user ? [{ id: 'siparislerim' as Tab, label: 'Siparişlerim', count: openCount }] : []),
+    ...(user?.isAdmin ? [{ id: 'gelen' as Tab, label: 'Gelen siparişler', count: pendingCount }] : []),
+  ];
 
   return (
     <div>
-      <PageHeader
-        title="Atölye"
-        description="Yazıcı, lehim istasyonu ve diğer ekipmanların takvimi. Boş bir saate tıklayarak yerini ayır."
-        action={
-          user?.isAdmin ? (
-            <button type="button" className="btn-ikincil" onClick={() => setEquipmentForm({})}>
-              <Plus className="w-4 h-4" />
-              Ekipman ekle
-            </button>
-          ) : !user ? (
-            <Link to="/auth" state={{ from: '/atolye' }} className="btn-ikincil">Rezervasyon için giriş yap</Link>
-          ) : undefined
-        }
-      />
+      <PageHeader title="Atölye" description="Kulüp atölyesine 3B baskı siparişi ver ya da ekipman takviminden yer ayır. Siparişe ekip fiyat verir, onaylarsan basılır." />
 
-      {loadError && (
-        <p role="alert" className="mb-4 text-sm text-hata">{loadError}</p>
-      )}
-      {equipment === null ? (
-        <div className="grid sm:grid-cols-3 gap-3 mb-8">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-20" />)}</div>
-      ) : equipment.length === 0 ? (
-        <EmptyState
-          icon={Printer}
-          title="Henüz ekipman eklenmemiş"
-          description={user?.isAdmin ? 'Kulübün yazıcılarını ve istasyonlarını ekle; üyeler takvimden yer ayırsın.' : 'Kulüp yöneticisi ekipmanları eklediğinde burada görünecek.'}
-          action={user?.isAdmin && <button className="btn-ikincil" onClick={() => setEquipmentForm({})}>İlk ekipmanı ekle</button>}
-        />
-      ) : (
-        <>
-          {/* Ekipmanlar */}
-          <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-8" aria-label="Ekipmanlar">
-            {equipment.map((e) => {
-              const { label, icon: Icon } = KINDS[e.kind] ?? KINDS.diger;
-              const active = e.id === selectedId;
+      {actionError && <p className="mb-4 text-sm text-hata" role="alert">{actionError}</p>}
+      <div className="flex items-center gap-1 mb-6 border-b border-levha-cizgi" role="tablist">
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            onClick={() => setTab(t.id)}
+            className={`-mb-px inline-flex items-center gap-2 px-3 py-2 text-sm font-medium border-b-2 transition-colors ${tab === t.id ? 'border-isaret text-tebesir' : 'border-transparent text-tebesir-silik hover:text-tebesir'}`}
+          >
+            {t.label}
+            {!!t.count && <span className="veri text-isaret">{t.count}</span>}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'hizmetler' && (
+        services === null ? (
+          <Skeleton className="h-48" />
+        ) : (
+          <div className="space-y-4">
+            <div className="kart px-4 py-3 text-xs text-tebesir-soluk flex flex-wrap items-center gap-x-6 gap-y-1.5">
+              <span><strong className="text-tebesir">1. Talep oluştur:</strong> Dosyanı, malzeme ve adedini seçip gönder.</span>
+              <span><strong className="text-tebesir">2. Kulüp atölyesi fiyat verir:</strong> Sipariş kulüp yöneticilerine düşer; inceleyip fiyat yazarlar.</span>
+              <span><strong className="text-tebesir">3. Onayla ve teslim al:</strong> Fiyatı onayladığında atölyede üretilir (siteden ödeme alınmaz).</span>
+            </div>
+            <ul className="grid gap-4">
+            {services.map((s) => {
+              const Icon = ICONS[s.id] ?? Package;
               return (
-                <li key={e.id} className={`kart relative transition-colors ${active ? 'border-isaret' : 'hover:border-tebesir-silik'}`}>
-                  <button type="button" onClick={() => setSelectedId(e.id)} aria-pressed={active} className="w-full text-left p-4 pr-10">
-                    <div className="flex items-center gap-2 mb-2">
-                      <Icon className="w-4 h-4 text-tebesir-silik" aria-hidden="true" />
-                      <span className="text-xs text-tebesir-silik">{label}</span>
-                    </div>
-                    <p className="text-base font-semibold text-tebesir truncate">{e.name}</p>
-                    <div className="mt-2">{statusOf(e)}</div>
-                  </button>
-                  {user?.isAdmin && (
-                    <div className="absolute top-3 right-3">
-                      <ItemMenu
-                        label={`${e.name} seçenekleri`}
-                        actions={[
-                          { label: 'Düzenle', icon: Pencil, onSelect: () => setEquipmentForm({ item: e }) },
-                          { label: 'Sil', icon: Trash2, danger: true, onSelect: () => setToDeleteEquipment(e) },
-                        ]}
-                      />
-                    </div>
-                  )}
+                <li key={s.id} className="kart p-5 flex flex-col">
+                  <div className="flex items-center gap-3">
+                    <span className="grid place-items-center w-9 h-9 rounded-md border border-levha-cizgi text-isaret"><Icon className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" /></span>
+                    <h2 className="font-display font-semibold text-base text-tebesir">{s.name}</h2>
+                  </div>
+                  <p className="mt-3 text-sm text-tebesir-soluk">{s.description}</p>
+                  <p className="mt-3 text-xs text-tebesir-silik"><span className="etiket mr-1">Malzeme</span>{s.materials.join(', ')}</p>
+                  <p className="mt-1 text-xs text-tebesir-silik font-mono">{s.extensions.join(' ')}</p>
+                  <div className="mt-auto pt-4">
+                    {user ? (
+                      <button type="button" onClick={() => setOrdering({ choices: [s], initial: s })} className="btn-ikincil">Sipariş ver</button>
+                    ) : (
+                      <Link to="/auth" state={{ from: `/atolye?hizmet=${s.id}` }} className="btn-ikincil">Sipariş için giriş yap</Link>
+                    )}
+                  </div>
                 </li>
               );
             })}
-          </ul>
+            </ul>
+          </div>
+        )
+      )}
 
-          {/* Takvim */}
-          {selected && (
-            <section aria-label={`${selected.name} takvimi`}>
-              <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-                <div>
-                  <h2 className="font-display font-semibold text-lg text-tebesir">{selected.name}</h2>
-                  {selected.description && <p className="text-sm text-tebesir-soluk">{selected.description}</p>}
-                </div>
-                <div className="flex items-center gap-1">
-                  <button type="button" className="btn-sade px-2" onClick={() => setWeekStart(addDays(weekStart, -7))} aria-label="Önceki hafta">
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-                  <button type="button" className="btn-ikincil" onClick={() => setWeekStart(startOfWeek(new Date()))}>Bu hafta</button>
-                  <button type="button" className="btn-sade px-2" onClick={() => setWeekStart(addDays(weekStart, 7))} aria-label="Sonraki hafta">
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
+      {tab === 'takvim' && <EkipmanTakvimi />}
 
-              {selected.status === 'bakimda' && (
-                <p className="mb-4 rounded-md border border-hata/40 bg-hata/10 px-3 py-2 text-sm text-hata">Bu ekipman bakımda; şu an rezervasyon alınmıyor.</p>
-              )}
-
-              <div className="kart overflow-x-auto">
-                <div className="grid min-w-[760px]" style={{ gridTemplateColumns: '56px repeat(7, minmax(0, 1fr))' }}>
-                  {/* Başlık satırı */}
-                  <div className="border-b border-levha-cizgi" />
-                  {days.map((d) => (
-                    <div key={d.toISOString()} className={`px-2 py-2 border-b border-l border-levha-cizgi text-sm ${dateInput(d) === today ? 'text-isaret font-semibold' : 'text-tebesir-soluk'}`}>
-                      {shortDay(d)}
-                    </div>
-                  ))}
-
-                  {/* Saat sütunu */}
-                  <div className="relative" style={{ height: (LAST_HOUR - FIRST_HOUR) * HOUR_PX }}>
-                    {Array.from({ length: LAST_HOUR - FIRST_HOUR }, (_, i) => (
-                      <span key={i} className="absolute right-2 veri" style={{ top: i * HOUR_PX - 6 }}>{i === 0 ? '' : `${FIRST_HOUR + i}:00`}</span>
-                    ))}
+      {tab === 'siparislerim' && (
+        mine === null ? (
+          <div className="space-y-3">{[0, 1].map((i) => <Skeleton key={i} className="h-28" />)}</div>
+        ) : mine.length === 0 ? (
+          <EmptyState icon={Inbox} title="Henüz siparişin yok" description="3B baskı siparişi sekmesinden dosyanı yükleyip sipariş verebilirsin." action={<button type="button" onClick={() => setTab('hizmetler')} className="btn-ikincil">Sipariş ver</button>} />
+        ) : (
+          <>
+            <ul className="space-y-3">
+              {mine.map((o) => (
+                <li key={o.id} className="kart p-4">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span className="veri">#{o.id}</span>
+                    <span className="font-semibold text-tebesir">{o.serviceName}</span>
+                    <StatusBadge order={o} />
+                    {o.price != null && <span className="ml-auto veri text-base text-tebesir">{money(o.price)}</span>}
                   </div>
+                  <OrderMeta order={o} />
+                  {o.note && <p className="mt-2 text-sm text-tebesir-soluk whitespace-pre-wrap"><span className="etiket mr-1">Notun</span>{o.note}</p>}
+                  <Stepper status={o.status} />
+                  {o.staffNote && <p className="mt-3 text-sm text-tebesir-soluk"><span className="etiket mr-1">Atölye</span>{o.staffNote}</p>}
+                  <div className="mt-3 flex flex-wrap items-center gap-3">
+                    <span className="min-w-0 flex-1"><FileButton order={o} onError={setActionError} /></span>
+                    {o.status === 'fiyatlandi' && (
+                      <button type="button" disabled={approvingId === o.id} onClick={() => approve(o)} className="btn-ana">
+                        <Check className="w-4 h-4" aria-hidden="true" />
+                        {approvingId === o.id ? 'Onaylanıyor…' : 'Fiyatı onayla'}
+                      </button>
+                    )}
+                    {(o.status === 'alindi' || o.status === 'fiyatlandi' || o.status === 'onaylandi') && (
+                      <button type="button" onClick={() => setCancelling(o)} className="btn-sade">İptal et</button>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
+        )
+      )}
 
-                  {/* Günler */}
-                  {days.map((day) => {
-                    const dayStart = new Date(day.getFullYear(), day.getMonth(), day.getDate(), FIRST_HOUR).getTime();
-                    const dayEnd = new Date(day.getFullYear(), day.getMonth(), day.getDate(), LAST_HOUR).getTime();
-                    const items = reservations.filter((r) => new Date(r.endsAt).getTime() > dayStart && new Date(r.startsAt).getTime() < dayEnd);
-                    return (
-                      <div key={day.toISOString()} className="relative border-l border-levha-cizgi" style={{ height: (LAST_HOUR - FIRST_HOUR) * HOUR_PX }}>
-                        {Array.from({ length: LAST_HOUR - FIRST_HOUR }, (_, i) => {
-                          const hour = FIRST_HOUR + i;
-                          const past = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour + 1).getTime() < Date.now();
-                          const clickable = !!user && !past && selected.status === 'hazir';
-                          return (
-                            <button
-                              key={hour}
-                              type="button"
-                              disabled={!clickable}
-                              onClick={() => openSlot(day, hour)}
-                              aria-label={`${shortDay(day)} ${hour}:00 rezerve et`}
-                              className={`absolute inset-x-0 border-t border-levha-cizgi/60 ${past ? 'bg-levha-koyu/60' : ''} ${clickable ? 'hover:bg-levha-yuzey cursor-pointer' : 'cursor-default'}`}
-                              style={{ top: i * HOUR_PX, height: HOUR_PX }}
-                            />
-                          );
-                        })}
-                        {items.map((r) => {
-                          const s = Math.max(new Date(r.startsAt).getTime(), dayStart);
-                          const e = Math.min(new Date(r.endsAt).getTime(), dayEnd);
-                          const top = ((s - dayStart) / 3_600_000) * HOUR_PX;
-                          const height = Math.max(((e - s) / 3_600_000) * HOUR_PX - 2, 18);
-                          const isMine = r.userId === user?.id;
-                          return (
-                            <div
-                              key={r.id}
-                              className={`absolute inset-x-1 rounded-md px-1.5 py-1 overflow-hidden text-xs border ${
-                                isMine ? 'bg-isaret/15 border-isaret/60 text-tebesir' : 'bg-levha-yuzey border-levha-cizgi text-tebesir-soluk'
-                              }`}
-                              style={{ top: top + 1, height }}
-                              title={`${r.username} · ${clock(r.startsAt)}–${clock(r.endsAt)}${r.printModelTitle ? ` · ${r.printModelTitle}` : ''}${r.note ? ` · ${r.note}` : ''}`}
-                            >
-                              <p className="font-medium truncate">{isMine ? 'Sen' : r.username}</p>
-                              <p className="veri truncate">{clock(r.startsAt)}–{clock(r.endsAt)}</p>
-                              {height > 52 && (r.printModelTitle || r.note) && <p className="truncate">{r.printModelTitle ?? r.note}</p>}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-              {user && selected.status === 'hazir' && (
-                <p className="mt-2 text-xs text-tebesir-silik">Boş bir saate tıkla; süreyi formda değiştirebilirsin. En fazla 12 saat, 30 gün ileriye.</p>
-              )}
-            </section>
-          )}
-
-          {/* Rezervasyonlarım */}
-          {user && (
-            <section className="mt-12">
-              <h2 className="font-display font-semibold text-lg text-tebesir mb-4">Rezervasyonlarım</h2>
-              {mine.length === 0 ? (
-                <p className="text-sm text-tebesir-silik">Yaklaşan rezervasyonun yok.</p>
-              ) : (
-                <ul className="kart divide-y divide-levha-cizgi">
-                  {mine.map((r) => (
-                    <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
-                      <span className="text-sm font-medium text-tebesir">{r.equipmentName}</span>
-                      <span className="text-sm text-tebesir-soluk">{shortDay(new Date(r.startsAt))} · <span className="veri">{clock(r.startsAt)}–{clock(r.endsAt)}</span></span>
-                      {r.printModelTitle && <span className="text-sm text-tebesir-silik truncate">{r.printModelTitle}</span>}
-                      <button type="button" className="btn-sade ml-auto h-8" onClick={() => setToCancel(r)}>İptal et</button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
+      {tab === 'gelen' && (
+        <>
+          <div className="flex items-center gap-2 mb-4">
+            <label htmlFor="m-filtre" className="etiket">Durum</label>
+            <select id="m-filtre" value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)} className="girdi w-auto">
+              <option value="acik">Açık olanlar</option>
+              <option value="">Hepsi</option>
+              {ALL_STATUSES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+            </select>
+          </div>
+          {incoming === null ? (
+            <div className="space-y-3">{[0, 1].map((i) => <Skeleton key={i} className="h-40" />)}</div>
+          ) : shownIncoming.length === 0 ? (
+            <EmptyState icon={Inbox} title="Bu durumda sipariş yok" description="Yeni sipariş gelince bildirim alırsın." />
+          ) : (
+            <ul className="space-y-3">
+              {shownIncoming.map((o) => (
+                <StaffRow key={`${o.id}-${o.updatedAt}`} order={o} onSaved={(n) => setIncoming((prev) => (prev ?? []).map((x) => (x.id === n.id ? n : x)))} />
+              ))}
+            </ul>
           )}
         </>
       )}
 
-      {draft && equipment && (
-        <ReserveForm
-          equipment={equipment}
-          models={models}
-          draft={draft}
-          initialModelId={requestedModel}
-          onClose={() => {
-            setDraft(null);
-            if (requestedModel) setParams({}, { replace: true });
-          }}
-          onSaved={(r) => {
-            if (r.equipmentId !== selectedId) setSelectedId(r.equipmentId);
-            else loadWeek();
-            loadMine();
-            loadEquipment();
+      {ordering && (
+        <OrderModal
+          choices={ordering.choices}
+          initial={ordering.initial}
+          source={ordering.source}
+          onClose={() => setOrdering(null)}
+          onCreated={(o) => {
+            setMine((prev) => [o, ...(prev ?? [])]);
+            if (user?.isAdmin) setIncoming((prev) => [o, ...(prev ?? [])]);
+            setTab('siparislerim');
           }}
         />
       )}
-      {equipmentForm && <EquipmentForm item={equipmentForm.item} onSaved={loadEquipment} onClose={() => setEquipmentForm(null)} />}
-      {toDeleteEquipment && (
+      {cancelling && (
         <ConfirmDialog
-          title="Ekipman silinsin mi?"
-          confirmLabel="Sil"
-          onClose={() => setToDeleteEquipment(null)}
-          onConfirm={async () => {
-            await api(`/api/atolye/ekipman/${toDeleteEquipment.id}`, { method: 'DELETE' });
-            if (selectedId === toDeleteEquipment.id) setSelectedId(null);
-            loadEquipment();
-          }}
-        >
-          <span className="font-medium text-tebesir">{toDeleteEquipment.name}</span> ve bütün rezervasyonları silinecek. Geçici olarak kullanılamıyorsa silmek yerine "Bakımda" yapabilirsin.
-        </ConfirmDialog>
-      )}
-      {toCancel && (
-        <ConfirmDialog
-          title="Rezervasyon iptal edilsin mi?"
+          title="Sipariş iptal edilsin mi?"
           confirmLabel="İptal et"
-          onClose={() => setToCancel(null)}
-          onConfirm={async () => {
-            await api(`/api/atolye/rezervasyon/${toCancel.id}`, { method: 'DELETE' });
-            loadMine();
-            loadWeek();
-            loadEquipment();
-          }}
+          onClose={() => setCancelling(null)}
+          onConfirm={async () => replaceMine(await api<MarketOrder>(`/api/market/siparis/${cancelling.id}/iptal`, { method: 'POST' }))}
         >
-          {toCancel.equipmentName}, {shortDay(new Date(toCancel.startsAt))} {clock(toCancel.startsAt)}–{clock(toCancel.endsAt)} başkalarına açılacak.
+          <span className="font-medium text-tebesir">#{cancelling.id} {cancelling.serviceName}</span> siparişi iptal edilecek.
         </ConfirmDialog>
       )}
     </div>
   );
 }
-

@@ -4,7 +4,7 @@ using System.ComponentModel.DataAnnotations.Schema;
 namespace Karalevha.API.Models
 {
     /// <summary>
-    /// Market siparişi: kulübün atölyesinden CNC, lazer, 3B baskı ya da PCB üretim talebi.
+    /// Atölye siparişi: kulübün atölyesinden üretim talebi (şimdilik yalnızca 3B baskı).
     /// Demo: ödeme alınmaz; fiyatı ve durumu kulüp yöneticileri girer.
     /// </summary>
     public class MarketOrder
@@ -16,7 +16,7 @@ namespace Karalevha.API.Models
         [ForeignKey("UserId")]
         public User? User { get; set; }
 
-        /// <summary>MarketCatalog'daki hizmet kimliği: "cnc", "lazer", "baski", "pcb"</summary>
+        /// <summary>MarketCatalog'daki hizmet kimliği ("baski"; eski siparişlerde "cnc", "lazer", "pcb" de olabilir)</summary>
         [Required]
         [MaxLength(20)]
         public string Service { get; set; } = string.Empty;
@@ -94,35 +94,32 @@ namespace Karalevha.API.Models
         };
     }
 
-    /// <summary>Market hizmetleri. Demo için kodda sabit; ileride yöneticiler düzenleyebilir.</summary>
+    /// <summary>
+    /// Atölyenin sipariş aldığı hizmetler. Kulüp şimdilik yalnızca 3B baskı alıyor; CNC, lazer ve PCB
+    /// siparişleri kapandı ama eski siparişler adlarıyla görünmeye devam eder.
+    /// </summary>
     public static class MarketCatalog
     {
         public record ServiceDef(string Id, string Name, string Description, string[] Materials, string[] Extensions, string Hint);
 
         public static readonly ServiceDef[] Services =
         {
-            new("cnc", "CNC freze",
-                "Ahşap, plastik ve yumuşak metalden 2.5B parça, gövde ve kalıp kesimi.",
-                new[] { "MDF", "Kontrplak", "Masif ahşap", "Akrilik (pleksi)", "Alüminyum", "POM (delrin)" },
-                new[] { ".dxf", ".svg", ".step", ".stp", ".stl", ".f3d", ".zip" },
-                "DXF ya da STEP gönder; ölçüleri ve kalınlığı nota yaz."),
-            new("lazer", "Lazer kesim ve kazıma",
-                "İnce levhalardan hızlı kesim; panel, kutu, levha ve kazıma işleri.",
-                new[] { "Kontrplak 3 mm", "MDF 3 mm", "Akrilik 3 mm", "Akrilik 5 mm", "Karton", "Deri" },
-                new[] { ".dxf", ".svg", ".pdf", ".png", ".jpg", ".jpeg", ".zip" },
-                "Kesim çizgileri vektör (DXF/SVG/PDF) olmalı; kazıma için görsel de olur."),
             new("baski", "3B baskı",
                 "FDM yazıcılarla prototip ve son kullanım parçası.",
                 new[] { "PLA", "PETG", "ABS", "TPU (esnek)" },
                 new[] { ".stl", ".3mf", ".obj", ".step", ".stp", ".zip" },
                 "Doluluk ve renk tercihini nota yaz."),
-            new("pcb", "Devre kartı (PCB)",
-                "Tek ya da çift katlı kart üretimi ve isteğe bağlı lehimleme.",
-                new[] { "FR4 tek katlı", "FR4 çift katlı" },
-                new[] { ".zip", ".gbr", ".kicad_pcb", ".brd" },
-                "Gerber dosyalarını ZIP olarak gönder."),
         };
 
+        /// <summary>Artık sipariş alınmayan hizmetler: yalnızca eski siparişlerin adı için</summary>
+        private static readonly Dictionary<string, string> RetiredNames = new()
+        {
+            ["cnc"] = "CNC freze",
+            ["lazer"] = "Lazer kesim ve kazıma",
+            ["pcb"] = "Devre kartı (PCB)",
+        };
+
+        public static string NameOf(string id) => Find(id)?.Name ?? RetiredNames.GetValueOrDefault(id, id);
         public static ServiceDef? Find(string id) => Services.FirstOrDefault(s => s.Id == id);
     }
 }

@@ -113,7 +113,7 @@ dosyalarını yalnızca üyeleri açabilir). Nerede saklandıkları için aşağ
 
 ## Dosya deposu
 
-Yüklenen her şey (3B modeller, baskı fotoğrafları, proje dosyaları, oba dosyaları, Market sipariş dosyaları)
+Yüklenen her şey (3B modeller, baskı fotoğrafları, proje dosyaları, oba dosyaları, atölye sipariş dosyaları)
 tek bir depodan geçer: `Karalevha.API/Services/FileStore.cs`. İki seçenek var:
 
 - **Yerel disk** (varsayılan): geliştirmede ayar gerekmez. Herkese açıklar `wwwroot/uploads`, gizliler
@@ -150,9 +150,13 @@ dotnet run --project Karalevha.API -- --depoya-aktar
 
 ## Kulüp özellikleri
 
-- **Atölye** (`/atolye`): yazıcı, lehim istasyonu gibi ekipmanların haftalık takvimi. Üyeler boş saate tıklayıp
-  rezervasyon yapar (çakışma engellenir, en fazla 12 saat, 30 gün ileriye). 3B Modeller'deki "Yazıcı ayır"
-  bağlantısı modeli rezervasyona iliştirir. Ekipmanı yalnızca yöneticiler ekler; bakımdaki ekipmana rezervasyon alınmaz.
+- **Atölye** (`/atolye`; eski `/market` adresi buraya yönlenir): iki bölüm.
+  - *3B baskı siparişi*: üye dosyasını (STL, 3MF, OBJ, STEP) yükler ya da projedeki modelden "Bastır" der;
+    kulüp yöneticileri fiyat verir, üye onaylarsa basılır. Siteden ödeme alınmaz. CNC, lazer ve PCB siparişi
+    kapalı; eski siparişler listede adlarıyla kalır. Projelerdeki PCB/Gerber görüntüleyici bundan etkilenmez.
+  - *Ekipman takvimi*: yazıcı, lehim istasyonu gibi ekipmanların haftalık takvimi. Üyeler boş saate tıklayıp
+    rezervasyon yapar (çakışma engellenir, en fazla 12 saat, 30 gün ileriye). 3B Modeller'deki "Yazıcı ayır"
+    bağlantısı modeli rezervasyona iliştirir. Ekipmanı yalnızca yöneticiler ekler; bakımdaki ekipmana rezervasyon alınmaz.
 - **Etkinlikler** arayüzden kaldırıldı (ekip kararı, 2026-12). `/etkinlikler` adresleri ana sayfaya yönlenir.
   Veritabanındaki etkinlik kayıtları ve `api/etkinlik` uçları silinmedi; ileride gerekirse geri getirilebilir.
 - **Bunu bastım**: model penceresinde baskının fotoğrafı ve ayarları paylaşılır.

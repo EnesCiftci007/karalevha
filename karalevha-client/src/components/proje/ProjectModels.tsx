@@ -253,16 +253,16 @@ export default function ProjectModels({ projectId, canEdit, isProjectOwner = fal
               <div className="flex items-center gap-2">
                 <LikeButton type="model" id={preview.id} counts={social.get(preview.id)} onChange={(p) => social.update(preview.id, p)} />
                 {preview.category === 'baski' && (
-                  <Link to={`/atolye?model=${preview.id}`} className="btn-ikincil">Yazıcı ayır</Link>
+                  <Link to={`/atolye?sekme=takvim&model=${preview.id}`} className="btn-ikincil">Yazıcı ayır</Link>
                 )}
-                {/* Market'e bu modelle git: dosya hazır gelir, yeniden yüklenmez */}
+                {/* Atölyeye bu modelle git: dosya hazır gelir, yeniden yüklenmez */}
                 <Link
-                  to={user ? `/market?kaynak=model:${preview.id}` : '/auth'}
-                  state={user ? undefined : { from: `/market?kaynak=model:${preview.id}` }}
+                  to={user ? `/atolye?kaynak=model:${preview.id}` : '/auth'}
+                  state={user ? undefined : { from: `/atolye?kaynak=model:${preview.id}` }}
                   className="btn-sade"
-                  title="Atölyeye 3B baskı ya da CNC siparişi ver"
+                  title="Atölyeye 3B baskı siparişi ver"
                 >
-                  Ürettir
+                  Bastır
                 </Link>
                 <div className="ml-auto">
                   <ItemMenu
